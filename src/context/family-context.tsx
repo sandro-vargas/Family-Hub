@@ -447,15 +447,15 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     googleSyncConfig,
   ]);
 
-  // 3. Supabase Live Sync (Initial Data Fetch + Multi-Device Realtime Subscriptions)
-  useEffect(() => {
-    if (!isLiveSupabase) return;
-    const supabase = createClient();
-    if (!supabase) return;
+  const isFetchingSupabaseRef = useRef<boolean>(false);
 
-    let isSubscribed = true;
+  const fetchSupabaseData = useCallback(
+    async (allowInitialSeed = false) => {
+      if (!isLiveSupabase || isFetchingSupabaseRef.current) return;
+      const supabase = createClient();
+      if (!supabase) return;
 
-    async function initSupabaseData() {
+      isFetchingSupabaseRef.current = true;
       try {
         const [
           shopRes,
@@ -475,52 +475,85 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           supabase.from('recipes').select('*').order('created_at', { ascending: false }),
         ]);
 
-        if (!isSubscribed) return;
-
-        // If Supabase has data, update state. If completely empty, seed initial data!
-        if (shopRes.data && shopRes.data.length > 0) {
-          setShoppingItems(shopRes.data as ShoppingItem[]);
-        } else if (shopRes.data && shopRes.data.length === 0) {
-          await supabase.from('shopping_items').insert(INITIAL_SHOPPING_ITEMS);
+        if (!shopRes.error && Array.isArray(shopRes.data)) {
+          if (shopRes.data.length > 0 || !allowInitialSeed) {
+            setShoppingItems(shopRes.data as ShoppingItem[]);
+          } else {
+            await supabase.from('shopping_items').insert(INITIAL_SHOPPING_ITEMS);
+          }
         }
 
-        if (todoRes.data && todoRes.data.length > 0) {
-          setTodos(todoRes.data as TodoItem[]);
-        } else if (todoRes.data && todoRes.data.length === 0) {
-          await supabase.from('todos').insert(INITIAL_TODOS);
+        if (!todoRes.error && Array.isArray(todoRes.data)) {
+          if (todoRes.data.length > 0 || !allowInitialSeed) {
+            setTodos(todoRes.data as TodoItem[]);
+          } else {
+            await supabase.from('todos').insert(INITIAL_TODOS);
+          }
         }
 
-        if (eventRes.data && eventRes.data.length > 0) {
-          setCalendarEvents(eventRes.data as CalendarEvent[]);
-        } else if (eventRes.data && eventRes.data.length === 0) {
-          await supabase.from('calendar_events').insert(INITIAL_CALENDAR_EVENTS);
+        if (!eventRes.error && Array.isArray(eventRes.data)) {
+          if (eventRes.data.length > 0 || !allowInitialSeed) {
+            setCalendarEvents(eventRes.data as CalendarEvent[]);
+          } else {
+            await supabase.from('calendar_events').insert(INITIAL_CALENDAR_EVENTS);
+          }
         }
 
-        if (mealRes.data && mealRes.data.length > 0) {
-          setMealPlans(mealRes.data as MealPlan[]);
-        } else if (mealRes.data && mealRes.data.length === 0) {
-          await supabase.from('meal_plans').insert(INITIAL_MEAL_PLANS);
+        if (!mealRes.error && Array.isArray(mealRes.data)) {
+          if (mealRes.data.length > 0 || !allowInitialSeed) {
+            setMealPlans(mealRes.data as MealPlan[]);
+          } else {
+            await supabase.from('meal_plans').insert(INITIAL_MEAL_PLANS);
+          }
         }
 
-        if (needRes.data && needRes.data.length > 0) {
-          setHouseholdNeeds(needRes.data as HouseholdNeed[]);
-        } else if (needRes.data && needRes.data.length === 0) {
-          await supabase.from('household_needs').insert(INITIAL_HOUSEHOLD_NEEDS);
+        if (!needRes.error && Array.isArray(needRes.data)) {
+          if (needRes.data.length > 0 || !allowInitialSeed) {
+            setHouseholdNeeds(needRes.data as HouseholdNeed[]);
+          } else {
+            await supabase.from('household_needs').insert(INITIAL_HOUSEHOLD_NEEDS);
+          }
         }
 
-        if (wishRes.data && wishRes.data.length > 0) {
+        if (!wishRes.error && Array.isArray(wishRes.data)) {
           setMealWishes(wishRes.data as MealWish[]);
         }
 
-        if (recipeRes.data && recipeRes.data.length > 0) {
+        if (!recipeRes.error && Array.isArray(recipeRes.data) && recipeRes.data.length > 0) {
           setRecipes(recipeRes.data as Recipe[]);
         }
       } catch (err) {
-        console.warn('Initial Supabase fetch fallback to local cache:', err);
+        console.warn('Supabase fetch fallback to local cache:', err);
+      } finally {
+        isFetchingSupabaseRef.current = false;
       }
-    }
+    },
+    [isLiveSupabase]
+  );
 
-    initSupabaseData();
+  // 3. Supabase Live Sync (Initial Data Fetch + 20s Background Polling + Focus/Online Refresh + Realtime)
+  useEffect(() => {
+    if (!isLiveSupabase) return;
+    const supabase = createClient();
+    if (!supabase) return;
+
+    void fetchSupabaseData(true);
+
+    const pollIntervalId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void fetchSupabaseData(false);
+      }
+    }, 20_000);
+
+    const handleResumeSync = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchSupabaseData(false);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleResumeSync);
+    window.addEventListener('focus', handleResumeSync);
+    window.addEventListener('online', handleResumeSync);
 
     // Multi-table Realtime WebSocket
     const channel = supabase
@@ -604,10 +637,13 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       .subscribe();
 
     return () => {
-      isSubscribed = false;
+      clearInterval(pollIntervalId);
+      document.removeEventListener('visibilitychange', handleResumeSync);
+      window.removeEventListener('focus', handleResumeSync);
+      window.removeEventListener('online', handleResumeSync);
       supabase.removeChannel(channel);
     };
-  }, [isLiveSupabase]);
+  }, [fetchSupabaseData, isLiveSupabase]);
 
   const activeMember =
     members.find((m) => m.id === activeMemberId) ||
