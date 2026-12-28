@@ -537,6 +537,10 @@ export default function HomeDashboardPage() {
                             style={{ borderLeftWidth: '4px', borderLeftColor: color }}
                           >
                             <div className="flex items-center gap-1 text-[10px] font-bold text-slate-500">
+                              <span
+                                className="h-2 w-2 rounded-full shrink-0"
+                                style={{ backgroundColor: color }}
+                              />
                               <Clock className="h-2.5 w-2.5 shrink-0" />
                               <span>{timeStr}</span>
                             </div>
