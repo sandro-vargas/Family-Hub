@@ -138,7 +138,7 @@ function LoginForm() {
             isDark ? 'text-[#A09B91]' : 'text-[#6F6C65]'
           }`}
         >
-          8624 Grüt (ZH) • Bitte Familien-Code eingeben
+          Bitte Familien-Code eingeben
         </p>
 
         {/* Member Selector */}
