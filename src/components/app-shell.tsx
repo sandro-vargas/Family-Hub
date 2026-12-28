@@ -2,11 +2,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutGrid,
   ShoppingCart,
-  UtensilsCrossed,
   CalendarDays,
   CheckSquare,
   Compass,
@@ -37,10 +36,11 @@ const DOCK_ITEMS = [
     badgeKey: 'shopping' as const,
   },
   {
-    href: '/meals',
-    label: 'Essensplan',
-    icon: UtensilsCrossed,
-    gradient: 'from-[#689F77] to-[#4A7C59]',
+    href: '/needs',
+    label: 'Bedarf',
+    icon: PackagePlus,
+    gradient: 'from-[#7E6BCE] to-[#5E4BA8]',
+    badgeKey: 'needs' as const,
   },
   {
     href: '/calendar',
@@ -62,13 +62,6 @@ const DOCK_ITEMS = [
     gradient: 'from-[#3B9B78] to-[#267357]',
   },
   {
-    href: '/needs',
-    label: 'Bedarf',
-    icon: PackagePlus,
-    gradient: 'from-[#7E6BCE] to-[#5E4BA8]',
-    badgeKey: 'needs' as const,
-  },
-  {
     href: '/settings',
     label: 'Setup',
     icon: Settings,
@@ -78,6 +71,7 @@ const DOCK_ITEMS = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     household,
     members,
@@ -85,6 +79,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setActiveMemberId,
     isKioskMode,
     setIsKioskMode,
+    isKioskActorPromptOpen,
+    confirmKioskActor,
+    cancelKioskActor,
     shoppingItems,
     householdNeeds,
     todos,
@@ -180,6 +177,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       setWakeLockActive(false);
     };
   }, [isKioskMode, isLoginPage]);
+
+  // Auto-return to Home Screen (/) after 5 minutes of inactivity in iPad Mode
+  useEffect(() => {
+    if (!isKioskMode || isLoginPage || pathname === '/') return;
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const resetInactivityTimer = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        router.push('/');
+      }, 5 * 60 * 1000);
+    };
+
+    resetInactivityTimer();
+    const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((ev) => window.addEventListener(ev, resetInactivityTimer, { passive: true }));
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, resetInactivityTimer));
+    };
+  }, [isKioskMode, isLoginPage, pathname, router]);
 
   const cycleThemeMode = () => {
     setThemeMode((prev) =>
@@ -395,6 +414,62 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-28 sm:pb-32">
         {children}
       </main>
+
+      {/* 1-Tap Adult Profile Prompt Modal (iPad Kiosk Mode) */}
+      {isKioskActorPromptOpen && (
+        <div
+          className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={cancelKioskActor}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-sm rounded-3xl p-6 shadow-2xl border space-y-4 text-center ${
+              isDark
+                ? 'bg-[#1E293B] border-slate-700 text-slate-100'
+                : 'bg-white border-slate-200 text-[#1E293B]'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#5CA6CE]">
+                iPad Modus
+              </p>
+              <h2 className="text-lg font-extrabold mt-0.5">Wer trägt das ein?</h2>
+              <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Profil bleibt danach für 2 Minuten aktiv.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              {selectableMembers.map((member) => (
+                <button
+                  key={member.id}
+                  type="button"
+                  onClick={() => confirmKioskActor(member.id)}
+                  className="flex flex-col items-center justify-center gap-2 p-4 rounded-2xl border-2 border-transparent hover:scale-[1.02] active:scale-95 transition-all text-white font-extrabold shadow-md"
+                  style={{ backgroundColor: member.color_hex }}
+                >
+                  <span className="h-12 w-12 rounded-full bg-white/20 flex items-center justify-center text-base font-black">
+                    {member.short_code}
+                  </span>
+                  <span className="text-sm">{member.display_name}</span>
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={cancelKioskActor}
+              className={`w-full py-2 rounded-xl text-xs font-bold transition-colors ${
+                isDark
+                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+              }`}
+            >
+              Abbrechen
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Floating Android Launcher Dock (Works on Pixel Phone, iPad & Desktop) */}
       <div className="fixed bottom-3 sm:bottom-4 inset-x-0 z-40 px-2.5 sm:px-6 pointer-events-none flex justify-center">

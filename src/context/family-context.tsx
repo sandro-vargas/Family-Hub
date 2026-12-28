@@ -13,16 +13,15 @@ import {
   HouseholdMember,
   StoreCategory,
   CalendarEvent,
-  Recipe,
-  MealWish,
-  MealPlan,
   ShoppingItem,
   HouseholdNeed,
   TodoCategory,
   TodoItem,
+  TodoRecurrence,
   LeisureActivity,
+  LeisureIdea,
+  LeisureAudience,
   GoogleSyncConfig,
-  MealSlotType,
   TodoPriority,
   NeedPriority,
 } from '@/types/family';
@@ -30,9 +29,6 @@ import {
   INITIAL_HOUSEHOLD,
   INITIAL_MEMBERS,
   INITIAL_STORE_CATEGORIES,
-  INITIAL_RECIPES,
-  INITIAL_MEAL_WISHES,
-  INITIAL_MEAL_PLANS,
   INITIAL_SHOPPING_ITEMS,
   INITIAL_CALENDAR_EVENTS,
   INITIAL_HOUSEHOLD_NEEDS,
@@ -59,10 +55,51 @@ export interface AddShoppingInput {
 export interface AddTodoInput {
   title: string;
   notes?: string | null;
-  category_slug: string;
+  category_slug?: string | null;
   priority: TodoPriority;
   assigned_member_id?: string | null;
   due_date?: string | null;
+  recurrence_interval?: TodoRecurrence | null;
+}
+
+export const RECURRENCE_OPTIONS: { value: TodoRecurrence; label: string }[] = [
+  { value: 'weekly', label: 'Wöchentlich' },
+  { value: 'biweekly', label: 'Alle 2 Wochen' },
+  { value: 'monthly', label: 'Monatlich' },
+  { value: 'quarterly', label: 'Quartalsweise' },
+  { value: 'semiannual', label: 'Halbjährlich' },
+  { value: 'yearly', label: 'Jährlich' },
+];
+
+export function getRecurrenceLabel(interval?: TodoRecurrence | null): string | null {
+  if (!interval) return null;
+  return RECURRENCE_OPTIONS.find((o) => o.value === interval)?.label || null;
+}
+
+export function addRecurrenceInterval(baseDateIso: string, interval: TodoRecurrence): string {
+  const [y, m, d] = baseDateIso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  switch (interval) {
+    case 'weekly':
+      dt.setUTCDate(dt.getUTCDate() + 7);
+      break;
+    case 'biweekly':
+      dt.setUTCDate(dt.getUTCDate() + 14);
+      break;
+    case 'monthly':
+      dt.setUTCMonth(dt.getUTCMonth() + 1);
+      break;
+    case 'quarterly':
+      dt.setUTCMonth(dt.getUTCMonth() + 3);
+      break;
+    case 'semiannual':
+      dt.setUTCMonth(dt.getUTCMonth() + 6);
+      break;
+    case 'yearly':
+      dt.setUTCFullYear(dt.getUTCFullYear() + 1);
+      break;
+  }
+  return dt.toISOString().split('T')[0];
 }
 
 interface FamilyContextValue {
@@ -84,27 +121,10 @@ interface FamilyContextValue {
     updates: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'unit' | 'store_category_slug'>>
   ) => void;
   toggleShoppingItem: (id: string) => void;
+  completeShoppingItemAndRemove: (id: string) => ShoppingItem | null;
+  restoreShoppingItem: (item: ShoppingItem) => void;
   deleteShoppingItem: (id: string) => void;
   clearCheckedShoppingItems: () => void;
-
-  // Meals, Wishes & Recipes
-  recipes: Recipe[];
-  addRecipe: (recipe: Omit<Recipe, 'id' | 'household_id' | 'created_at' | 'created_by_member_id'>) => Recipe;
-  updateRecipe: (
-    id: string,
-    updates: Partial<Omit<Recipe, 'id' | 'household_id' | 'created_at' | 'created_by_member_id'>>
-  ) => void;
-  mealWishes: MealWish[];
-  addMealWish: (title: string, preferred_cooking_method: 'standard' | 'thermomix', notes?: string) => void;
-  deleteMealWish: (id: string) => void;
-  mealPlans: MealPlan[];
-  addMealPlan: (plan: Omit<MealPlan, 'id' | 'household_id' | 'created_at' | 'created_by_member_id'>) => MealPlan;
-  updateMealPlan: (
-    id: string,
-    updates: Partial<Pick<MealPlan, 'planned_date' | 'slot_type' | 'custom_title' | 'portions' | 'cooking_method' | 'notes' | 'includes_next_day_lunch'>>
-  ) => void;
-  updateMealPlanPortions: (planId: string, portions: number) => void;
-  deleteMealPlan: (id: string) => void;
 
   // Calendar Events & 2-Way Google Sync
   calendarEvents: CalendarEvent[];
@@ -122,14 +142,38 @@ interface FamilyContextValue {
   addTodo: (input: AddTodoInput) => TodoItem;
   updateTodo: (
     id: string,
-    updates: Partial<Pick<TodoItem, 'title' | 'notes' | 'category_slug' | 'priority' | 'assigned_member_id' | 'due_date'>>
+    updates: Partial<
+      Pick<
+        TodoItem,
+        | 'title'
+        | 'notes'
+        | 'category_slug'
+        | 'priority'
+        | 'assigned_member_id'
+        | 'due_date'
+        | 'recurrence_interval'
+        | 'sort_order'
+      >
+    >
   ) => void;
   toggleTodoCompleted: (id: string) => void;
+  completeTodoAndRemove: (id: string) => { previousTodo: TodoItem; nextDueDate: string | null } | null;
+  restoreTodo: (todo: TodoItem) => void;
+  reorderTodosWithinPriority: (priority: TodoPriority, orderedIds: string[]) => void;
   claimTodo: (id: string, memberId: string | null) => void;
   deleteTodo: (id: string) => void;
 
-  // Leisure Advisor
+  // Leisure Advisor & Bucket List
   leisureActivities: LeisureActivity[];
+  leisureIdeas: LeisureIdea[];
+  addLeisureIdea: (input: {
+    title: string;
+    audience: LeisureAudience;
+    tags?: string[];
+    url?: string | null;
+    notes?: string | null;
+  }) => void;
+  deleteLeisureIdea: (id: string) => void;
 
   // Household Needs
   householdNeeds: HouseholdNeed[];
@@ -146,12 +190,19 @@ interface FamilyContextValue {
     updates: Partial<Pick<HouseholdNeed, 'title' | 'notes' | 'priority' | 'product_url' | 'merchant'>>
   ) => void;
   toggleHouseholdNeedPurchased: (id: string) => void;
+  completeNeedAndRemove: (id: string) => HouseholdNeed | null;
+  restoreHouseholdNeed: (need: HouseholdNeed) => void;
   deleteHouseholdNeed: (id: string) => void;
+
+  // iPad Kiosk Adult Profile Prompt (2-min session)
+  isKioskActorPromptOpen: boolean;
+  runWithKioskActor: (action: () => void) => void;
+  confirmKioskActor: (memberId: string) => void;
+  cancelKioskActor: () => void;
 
   // Helpers
   getMemberById: (id: string) => HouseholdMember | undefined;
   updateMemberColor: (memberId: string, colorHex: string) => void;
-  updateDefaultPortions: (portions: number) => void;
 }
 
 const FamilyContext = createContext<FamilyContextValue | null>(null);
@@ -248,91 +299,55 @@ export function detectStoreCategorySlug(rawName: string): string {
   return 'other';
 }
 
-function getNextDayIso(dateIso: string): string {
-  const [y, m, d] = dateIso.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + 1));
-  return dt.toISOString().split('T')[0];
-}
-
-function buildMealCalendarEvents(
-  plan: MealPlan,
-  householdId: string,
-  allMemberIds: string[],
-  createdByMemberId: string
-): CalendarEvent[] {
-  const events: CalendarEvent[] = [];
-  const startHour = plan.slot_type === 'lunch' ? '12:00:00' : '18:30:00';
-  const endHour = plan.slot_type === 'lunch' ? '13:00:00' : '19:30:00';
-  const slotLabel = plan.slot_type === 'lunch' ? 'Mittagessen' : 'Abendessen';
-
-  events.push({
-    id: `ev-meal-${plan.id}-main`,
-    household_id: householdId,
-    title: `🍽️ ${slotLabel}: ${plan.custom_title} (${plan.portions} Portionen)`,
-    description: `Essensplan (${
-      plan.cooking_method === 'thermomix' ? 'Thermomix' : 'Herkömmlich'
-    }) • ${plan.portions} Portionen${
-      plan.includes_next_day_lunch ? ' (inkl. Mittagessen am Folgetag zum Aufwärmen)' : ''
-    }`,
-    location: 'Zuhause (8624 Grüt)',
-    start_at: new Date(`${plan.planned_date}T${startHour}`).toISOString(),
-    end_at: new Date(`${plan.planned_date}T${endHour}`).toISOString(),
-    is_all_day: false,
-    assigned_member_ids: allMemberIds,
-    category: 'meal',
-    source_meal_plan_id: plan.id,
-    external_url: plan.cookidoo_url || null,
-    sync_status: 'pending',
-    created_by_member_id: createdByMemberId,
+const INITIAL_LEISURE_IDEAS: LeisureIdea[] = [
+  {
+    id: 'idea-date-therme',
+    title: 'Abend in der Therme Zurzach oder Hürlimannbad',
+    audience: 'couple',
+    tags: ['Paar', 'Abend', 'Indoor'],
+    url: 'https://www.thermalbad-zuerich.ch',
+    notes: 'Perfekt für einen entspannten Freitagabend zu zweit',
+    created_by_member_id: MEMBER_SANDRO_ID,
     created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  });
-
-  if (plan.includes_next_day_lunch) {
-    const nextDay = getNextDayIso(plan.planned_date);
-    events.push({
-      id: `ev-meal-${plan.id}-warmup`,
-      household_id: householdId,
-      title: `🥡 Mittagessen (Aufwärmen): ${plan.custom_title} (${plan.portions} Port.)`,
-      description: `Reste vom Vorabend aufwärmen (gekocht: ${plan.portions} Portionen)`,
-      location: 'Zuhause (8624 Grüt)',
-      start_at: new Date(`${nextDay}T12:00:00`).toISOString(),
-      end_at: new Date(`${nextDay}T13:00:00`).toISOString(),
-      is_all_day: false,
-      assigned_member_ids: allMemberIds,
-      category: 'meal',
-      source_meal_plan_id: plan.id,
-      sync_status: 'pending',
-      created_by_member_id: createdByMemberId,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    });
-  }
-
-  return events;
-}
+  },
+  {
+    id: 'idea-family-juckerhof',
+    title: 'Zmorge & Hof-Spielplatz auf dem Juckerhof Seegräben',
+    audience: 'family',
+    tags: ['Familie', 'Halbtag', 'Outdoor'],
+    url: 'https://www.juckerfarm.ch/hoefe/juckerhof/',
+    notes: 'Nur ca. 10 Min. ab Grüt, ideal am Sonntagvormittag',
+    created_by_member_id: MEMBER_FRAU_ID,
+    created_at: new Date().toISOString(),
+  },
+];
 
 export function FamilyProvider({ children }: { children: React.ReactNode }) {
   const [household, setHousehold] = useState<Household>(INITIAL_HOUSEHOLD);
   const [members, setMembers] = useState<HouseholdMember[]>(INITIAL_MEMBERS);
   const [activeMemberId, setActiveMemberIdState] = useState<string>(MEMBER_SANDRO_ID);
   const [isKioskMode, setIsKioskMode] = useState<boolean>(false);
+  const [isKioskActorPromptOpen, setIsKioskActorPromptOpen] = useState<boolean>(false);
   const [categories, setCategories] = useState<StoreCategory[]>(INITIAL_STORE_CATEGORIES);
-  const [recipes, setRecipes] = useState<Recipe[]>(INITIAL_RECIPES);
-  const [mealWishes, setMealWishes] = useState<MealWish[]>(INITIAL_MEAL_WISHES);
-  const [mealPlans, setMealPlans] = useState<MealPlan[]>(INITIAL_MEAL_PLANS);
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>(INITIAL_SHOPPING_ITEMS);
-  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>(INITIAL_CALENDAR_EVENTS);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>(
+    INITIAL_CALENDAR_EVENTS.filter((e) => e.category !== 'meal' && e.category !== 'todo')
+  );
   const [householdNeeds, setHouseholdNeeds] = useState<HouseholdNeed[]>(INITIAL_HOUSEHOLD_NEEDS);
   const [todoCategories, setTodoCategories] = useState<TodoCategory[]>(INITIAL_TODO_CATEGORIES);
   const [todos, setTodos] = useState<TodoItem[]>(INITIAL_TODOS);
   const [leisureActivities] = useState<LeisureActivity[]>(INITIAL_LEISURE_ACTIVITIES);
+  const [leisureIdeas, setLeisureIdeas] = useState<LeisureIdea[]>(INITIAL_LEISURE_IDEAS);
   const [googleSyncConfig, setGoogleSyncConfig] = useState<GoogleSyncConfig>(INITIAL_GOOGLE_SYNC_CONFIG);
   const [isSyncingGoogle, setIsSyncingGoogle] = useState<boolean>(false);
   const [hydrated, setHydrated] = useState(false);
 
   const isSyncingRef = useRef<boolean>(false);
   const lastAutoSyncAtRef = useRef<number>(0);
+  const activeMemberIdRef = useRef<string>(activeMemberId);
+  const kioskSessionUntilRef = useRef<number>(0);
+  const pendingKioskActionRef = useRef<(() => void) | null>(null);
+  activeMemberIdRef.current = activeMemberId;
   const lastPendingSyncSigRef = useRef<string>('');
   const calendarEventsRef = useRef<CalendarEvent[]>(calendarEvents);
   const googleSyncConfigRef = useRef<GoogleSyncConfig>(googleSyncConfig);
@@ -366,14 +381,18 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         if (parsed.activeMemberId) setActiveMemberIdState(parsed.activeMemberId);
         if (typeof parsed.isKioskMode === 'boolean') setIsKioskMode(parsed.isKioskMode);
         if (parsed.categories) setCategories(parsed.categories);
-        if (parsed.recipes) setRecipes(parsed.recipes);
-        if (parsed.mealWishes) setMealWishes(parsed.mealWishes);
-        if (parsed.mealPlans) setMealPlans(parsed.mealPlans);
         if (parsed.shoppingItems) setShoppingItems(parsed.shoppingItems);
-        if (parsed.calendarEvents) setCalendarEvents(parsed.calendarEvents);
+        if (parsed.calendarEvents) {
+          setCalendarEvents(
+            (parsed.calendarEvents as CalendarEvent[]).filter(
+              (e) => e.category !== 'meal' && e.category !== 'todo'
+            )
+          );
+        }
         if (parsed.householdNeeds) setHouseholdNeeds(parsed.householdNeeds);
         if (parsed.todoCategories) setTodoCategories(parsed.todoCategories);
         if (parsed.todos) setTodos(parsed.todos);
+        if (parsed.leisureIdeas) setLeisureIdeas(parsed.leisureIdeas);
         if (parsed.googleSyncConfig) setGoogleSyncConfig(parsed.googleSyncConfig);
       }
     } catch (e) {
@@ -387,12 +406,17 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         try {
           const parsed = JSON.parse(event.newValue);
           if (parsed.shoppingItems) setShoppingItems(parsed.shoppingItems);
-          if (parsed.mealPlans) setMealPlans(parsed.mealPlans);
-          if (parsed.mealWishes) setMealWishes(parsed.mealWishes);
-          if (parsed.calendarEvents) setCalendarEvents(parsed.calendarEvents);
+          if (parsed.calendarEvents) {
+            setCalendarEvents(
+              (parsed.calendarEvents as CalendarEvent[]).filter(
+                (e) => e.category !== 'meal' && e.category !== 'todo'
+              )
+            );
+          }
           if (parsed.householdNeeds) setHouseholdNeeds(parsed.householdNeeds);
           if (parsed.todoCategories) setTodoCategories(parsed.todoCategories);
           if (parsed.todos) setTodos(parsed.todos);
+          if (parsed.leisureIdeas) setLeisureIdeas(parsed.leisureIdeas);
         } catch {
           // ignore
         }
@@ -415,14 +439,12 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           activeMemberId,
           isKioskMode,
           categories,
-          recipes,
-          mealWishes,
-          mealPlans,
           shoppingItems,
           calendarEvents,
           householdNeeds,
           todoCategories,
           todos,
+          leisureIdeas,
           googleSyncConfig,
         })
       );
@@ -436,14 +458,12 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     activeMemberId,
     isKioskMode,
     categories,
-    recipes,
-    mealWishes,
-    mealPlans,
     shoppingItems,
     calendarEvents,
     householdNeeds,
     todoCategories,
     todos,
+    leisureIdeas,
     googleSyncConfig,
   ]);
 
@@ -457,22 +477,11 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
 
       isFetchingSupabaseRef.current = true;
       try {
-        const [
-          shopRes,
-          todoRes,
-          eventRes,
-          mealRes,
-          needRes,
-          wishRes,
-          recipeRes,
-        ] = await Promise.all([
+        const [shopRes, todoRes, eventRes, needRes] = await Promise.all([
           supabase.from('shopping_items').select('*').order('created_at', { ascending: false }),
           supabase.from('todos').select('*').order('created_at', { ascending: false }),
           supabase.from('calendar_events').select('*').order('start_at', { ascending: true }),
-          supabase.from('meal_plans').select('*').order('planned_date', { ascending: true }),
           supabase.from('household_needs').select('*').order('created_at', { ascending: false }),
-          supabase.from('meal_wishes').select('*').order('created_at', { ascending: false }),
-          supabase.from('recipes').select('*').order('created_at', { ascending: false }),
         ]);
 
         if (!shopRes.error && Array.isArray(shopRes.data)) {
@@ -492,18 +501,16 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (!eventRes.error && Array.isArray(eventRes.data)) {
-          if (eventRes.data.length > 0 || !allowInitialSeed) {
-            setCalendarEvents(eventRes.data as CalendarEvent[]);
+          const cleanEvents = (eventRes.data as CalendarEvent[]).filter(
+            (e) => e.category !== 'meal' && e.category !== 'todo'
+          );
+          if (cleanEvents.length > 0 || !allowInitialSeed) {
+            setCalendarEvents(cleanEvents);
           } else {
-            await supabase.from('calendar_events').insert(INITIAL_CALENDAR_EVENTS);
-          }
-        }
-
-        if (!mealRes.error && Array.isArray(mealRes.data)) {
-          if (mealRes.data.length > 0 || !allowInitialSeed) {
-            setMealPlans(mealRes.data as MealPlan[]);
-          } else {
-            await supabase.from('meal_plans').insert(INITIAL_MEAL_PLANS);
+            const initialClean = INITIAL_CALENDAR_EVENTS.filter(
+              (e) => e.category !== 'meal' && e.category !== 'todo'
+            );
+            await supabase.from('calendar_events').insert(initialClean);
           }
         }
 
@@ -513,14 +520,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           } else {
             await supabase.from('household_needs').insert(INITIAL_HOUSEHOLD_NEEDS);
           }
-        }
-
-        if (!wishRes.error && Array.isArray(wishRes.data)) {
-          setMealWishes(wishRes.data as MealWish[]);
-        }
-
-        if (!recipeRes.error && Array.isArray(recipeRes.data) && recipeRes.data.length > 0) {
-          setRecipes(recipeRes.data as Recipe[]);
         }
       } catch (err) {
         console.warn('Supabase fetch fallback to local cache:', err);
@@ -585,6 +584,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_events' }, (payload: any) => {
         if (payload.eventType === 'INSERT') {
           const newEv = payload.new as CalendarEvent;
+          if (newEv.category === 'meal' || newEv.category === 'todo') return;
           setCalendarEvents((prev) =>
             prev.some((e) => e.id === newEv.id)
               ? prev
@@ -592,22 +592,11 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           );
         } else if (payload.eventType === 'UPDATE') {
           const updated = payload.new as CalendarEvent;
+          if (updated.category === 'meal' || updated.category === 'todo') return;
           setCalendarEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
         } else if (payload.eventType === 'DELETE') {
           const oldId = payload.old.id;
           setCalendarEvents((prev) => prev.filter((e) => e.id !== oldId));
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plans' }, (payload: any) => {
-        if (payload.eventType === 'INSERT') {
-          const newPlan = payload.new as MealPlan;
-          setMealPlans((prev) => (prev.some((p) => p.id === newPlan.id) ? prev : [...prev, newPlan]));
-        } else if (payload.eventType === 'UPDATE') {
-          const updated = payload.new as MealPlan;
-          setMealPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-        } else if (payload.eventType === 'DELETE') {
-          const oldId = payload.old.id;
-          setMealPlans((prev) => prev.filter((p) => p.id !== oldId));
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'household_needs' }, (payload: any) => {
@@ -620,18 +609,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         } else if (payload.eventType === 'DELETE') {
           const oldId = payload.old.id;
           setHouseholdNeeds((prev) => prev.filter((n) => n.id !== oldId));
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_wishes' }, (payload: any) => {
-        if (payload.eventType === 'INSERT') {
-          const newWish = payload.new as MealWish;
-          setMealWishes((prev) => (prev.some((w) => w.id === newWish.id) ? prev : [newWish, ...prev]));
-        } else if (payload.eventType === 'UPDATE') {
-          const updated = payload.new as MealWish;
-          setMealWishes((prev) => prev.map((w) => (w.id === updated.id ? updated : w)));
-        } else if (payload.eventType === 'DELETE') {
-          const oldId = payload.old.id;
-          setMealWishes((prev) => prev.filter((w) => w.id !== oldId));
         }
       })
       .subscribe();
@@ -705,7 +682,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
             const modItem: ShoppingItem = {
               ...existing,
               quantity: combinedQty,
-              created_by_member_id: activeMember.id,
+              created_by_member_id: activeMemberIdRef.current,
             };
             updated[existingIdx] = modItem;
             itemsToUpdate.push(modItem);
@@ -725,7 +702,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
               store_category_slug: autoCat,
               source_meal_plan_id: input.source_meal_plan_id ?? null,
               is_checked: false,
-              created_by_member_id: activeMember.id,
+              created_by_member_id: activeMemberIdRef.current,
               created_at: new Date().toISOString(),
             };
             updated.unshift(newItem);
@@ -825,6 +802,39 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isLiveSupabase]);
 
+  const completeShoppingItemAndRemove = useCallback(
+    (id: string): ShoppingItem | null => {
+      const target = shoppingItems.find((item) => item.id === id);
+      if (!target) return null;
+
+      setShoppingItems((prev) => prev.filter((item) => item.id !== id));
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          safeDb(supabase.from('shopping_items').delete().eq('id', id), 'complete+delete shopping_item');
+        }
+      }
+      return target;
+    },
+    [isLiveSupabase, shoppingItems]
+  );
+
+  const restoreShoppingItem = useCallback(
+    (item: ShoppingItem) => {
+      const restored: ShoppingItem = { ...item, is_checked: false, checked_at: null };
+      setShoppingItems((prev) => (prev.some((i) => i.id === restored.id) ? prev : [restored, ...prev]));
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          safeDb(supabase.from('shopping_items').upsert(restored), 'restore shopping_item');
+        }
+      }
+    },
+    [isLiveSupabase]
+  );
+
   const clearCheckedShoppingItems = useCallback(() => {
     setShoppingItems((prev) => prev.filter((item) => !item.is_checked));
 
@@ -832,277 +842,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const supabase = createClient();
       if (supabase) {
         safeDb(supabase.from('shopping_items').delete().eq('is_checked', true), 'clearChecked shopping_items');
-      }
-    }
-  }, [isLiveSupabase]);
-
-  // Recipes
-  const addRecipe = useCallback(
-    (recipeInput: Omit<Recipe, 'id' | 'household_id' | 'created_at' | 'created_by_member_id'>): Recipe => {
-      const newRecipe: Recipe = {
-        ...recipeInput,
-        id: generateId('rec'),
-        household_id: household.id,
-        created_by_member_id: activeMember.id,
-        created_at: new Date().toISOString(),
-      };
-      setRecipes((prev) => [newRecipe, ...prev]);
-
-      if (isLiveSupabase) {
-        const supabase = createClient();
-        if (supabase) {
-          safeDb(supabase.from('recipes').insert(newRecipe), 'insert recipe');
-        }
-      }
-
-      return newRecipe;
-    },
-    [activeMember.id, household.id, isLiveSupabase]
-  );
-
-  const updateRecipe = useCallback(
-    (
-      id: string,
-      updates: Partial<Omit<Recipe, 'id' | 'household_id' | 'created_at' | 'created_by_member_id'>>
-    ) => {
-      setRecipes((prev) => prev.map((r) => (r.id === id ? { ...r, ...updates } : r)));
-
-      if (isLiveSupabase) {
-        const supabase = createClient();
-        if (supabase) {
-          safeDb(supabase.from('recipes').update(updates).eq('id', id), 'update recipe');
-        }
-      }
-    },
-    [isLiveSupabase]
-  );
-
-  // Meal Wishes
-  const addMealWish = useCallback(
-    (title: string, preferred_cooking_method: 'standard' | 'thermomix', notes?: string) => {
-      if (!title.trim()) return;
-      const newWish: MealWish = {
-        id: generateId('mw'),
-        household_id: household.id,
-        title: title.trim(),
-        notes: notes?.trim() || null,
-        preferred_cooking_method,
-        is_fulfilled: false,
-        created_by_member_id: activeMember.id,
-        created_at: new Date().toISOString(),
-      };
-      setMealWishes((prev) => [newWish, ...prev]);
-
-      if (isLiveSupabase) {
-        const supabase = createClient();
-        if (supabase) {
-          safeDb(supabase.from('meal_wishes').insert(newWish), 'insert meal_wish');
-        }
-      }
-    },
-    [activeMember.id, household.id, isLiveSupabase]
-  );
-
-  const deleteMealWish = useCallback((id: string) => {
-    setMealWishes((prev) => prev.filter((w) => w.id !== id));
-
-    if (isLiveSupabase) {
-      const supabase = createClient();
-      if (supabase) {
-        safeDb(supabase.from('meal_wishes').delete().eq('id', id), 'delete meal_wish');
-      }
-    }
-  }, [isLiveSupabase]);
-
-  // Meal Plans + Automatic Calendar Sync (Category: 'meal') + Auto-Remove from Meal Wishes
-  const addMealPlan = useCallback(
-    (planInput: Omit<MealPlan, 'id' | 'household_id' | 'created_at' | 'created_by_member_id'>): MealPlan => {
-      const newPlan: MealPlan = {
-        ...planInput,
-        id: generateId('mp'),
-        household_id: household.id,
-        created_by_member_id: activeMember.id,
-        created_at: new Date().toISOString(),
-      };
-      setMealPlans((prev) => [...prev, newPlan]);
-
-      // Automatically remove matching wish from mealWishes when scheduled
-      const normPlannedTitle = newPlan.custom_title.trim().toLowerCase();
-      const matchingWishIds: string[] = [];
-      setMealWishes((prev) =>
-        prev.filter((w) => {
-          const matchesTitle = w.title.trim().toLowerCase() === normPlannedTitle;
-          const matchesRecipe = Boolean(newPlan.recipe_id && w.linked_recipe_id === newPlan.recipe_id);
-          if (matchesTitle || matchesRecipe) {
-            matchingWishIds.push(w.id);
-            return false;
-          }
-          return true;
-        })
-      );
-
-      const generatedMealEvents = buildMealCalendarEvents(
-        newPlan,
-        household.id,
-        nonKioskMemberIds,
-        activeMember.id
-      );
-
-      setCalendarEvents((prev) =>
-        [...prev, ...generatedMealEvents].sort(
-          (a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime()
-        )
-      );
-
-      if (isLiveSupabase) {
-        const supabase = createClient();
-        if (supabase) {
-          safeDb(supabase.from('meal_plans').insert(newPlan), 'insert meal_plan');
-          safeDb(supabase.from('calendar_events').insert(generatedMealEvents), 'insert meal calendar_events');
-          if (matchingWishIds.length > 0) {
-            safeDb(
-              supabase.from('meal_wishes').delete().in('id', matchingWishIds),
-              'auto-remove fulfilled meal_wishes'
-            );
-          }
-        }
-      }
-
-      return newPlan;
-    },
-    [activeMember.id, household.id, isLiveSupabase, nonKioskMemberIds]
-  );
-
-  const updateMealPlan = useCallback(
-    (
-      id: string,
-      updates: Partial<
-        Pick<
-          MealPlan,
-          | 'planned_date'
-          | 'slot_type'
-          | 'custom_title'
-          | 'portions'
-          | 'cooking_method'
-          | 'notes'
-          | 'includes_next_day_lunch'
-        >
-      >
-    ) => {
-      const existing = mealPlans.find((p) => p.id === id);
-      if (!existing) return;
-
-      const updatedPlanObj: MealPlan = { ...existing, ...updates };
-
-      setMealPlans((prev) =>
-        prev.map((p) => (p.id === id ? updatedPlanObj : p))
-      );
-
-      const rebuiltEvents = buildMealCalendarEvents(
-        updatedPlanObj,
-        household.id,
-        nonKioskMemberIds,
-        activeMember.id
-      );
-
-      setCalendarEvents((prev) =>
-        [...prev.filter((ev) => ev.source_meal_plan_id !== id), ...rebuiltEvents].sort(
-          (a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime()
-        )
-      );
-
-      if (isLiveSupabase) {
-        const supabase = createClient();
-        if (supabase) {
-          safeDb(supabase.from('meal_plans').update(updates).eq('id', id), 'update meal_plan');
-          safeDb(
-            supabase.from('calendar_events').delete().eq('source_meal_plan_id', id),
-            'delete old meal calendar_events'
-          );
-          safeDb(
-            supabase.from('calendar_events').insert(rebuiltEvents),
-            'insert updated meal calendar_events'
-          );
-        }
-      }
-    },
-    [activeMember.id, household.id, isLiveSupabase, mealPlans, nonKioskMemberIds]
-  );
-
-  const updateMealPlanPortions = useCallback(
-    (planId: string, newPortions: number) => {
-      const existing = mealPlans.find((p) => p.id === planId);
-      if (!existing) return;
-
-      const clamped = Math.max(1, Math.min(12, newPortions));
-      const targetTitle = existing.custom_title;
-      const targetSlot: MealSlotType = existing.slot_type;
-      const targetNextDayLunch = existing.includes_next_day_lunch;
-      const notesToSave = existing.includes_next_day_lunch
-        ? `${clamped} Portionen (inkl. Mittagessen am nächsten Tag zum Aufwärmen)`
-        : `${clamped} Portionen`;
-
-      setMealPlans((prev) =>
-        prev.map((p) =>
-          p.id === planId
-            ? {
-                ...p,
-                portions: clamped,
-                notes: notesToSave,
-              }
-            : p
-        )
-      );
-
-      setCalendarEvents((prev) =>
-        prev.map((ev) => {
-          if (ev.source_meal_plan_id !== planId) return ev;
-          const isWarmup = ev.id.endsWith('-warmup') || ev.title.includes('Aufwärmen');
-          const baseTitle = targetTitle || ev.title;
-          if (isWarmup) {
-            return {
-              ...ev,
-              title: `🥡 Mittagessen (Aufwärmen): ${baseTitle} (${clamped} Port.)`,
-              description: `Reste vom Vorabend aufwärmen (gekocht: ${clamped} Portionen)`,
-              sync_status: 'pending',
-              updated_at: new Date().toISOString(),
-            };
-          }
-          const slotLabel = targetSlot === 'lunch' ? 'Mittagessen' : 'Abendessen';
-          return {
-            ...ev,
-            title: `🍽️ ${slotLabel}: ${baseTitle} (${clamped} Portionen)`,
-            description: `Essensplan • ${clamped} Portionen${
-              targetNextDayLunch ? ' (inkl. Mittagessen am Folgetag zum Aufwärmen)' : ''
-            }`,
-            sync_status: 'pending',
-            updated_at: new Date().toISOString(),
-          };
-        })
-      );
-
-      if (isLiveSupabase) {
-        const supabase = createClient();
-        if (supabase) {
-          safeDb(
-            supabase.from('meal_plans').update({ portions: clamped, notes: notesToSave }).eq('id', planId),
-            'update meal_plan portions'
-          );
-        }
-      }
-    },
-    [isLiveSupabase, mealPlans]
-  );
-
-  const deleteMealPlan = useCallback((id: string) => {
-    setMealPlans((prev) => prev.filter((p) => p.id !== id));
-    setCalendarEvents((prev) => prev.filter((e) => e.source_meal_plan_id !== id));
-
-    if (isLiveSupabase) {
-      const supabase = createClient();
-      if (supabase) {
-        safeDb(supabase.from('meal_plans').delete().eq('id', id), 'delete meal_plan');
-        safeDb(supabase.from('calendar_events').delete().eq('source_meal_plan_id', id), 'delete linked calendar_events');
       }
     }
   }, [isLiveSupabase]);
@@ -1115,7 +854,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         id: generateId('ev'),
         household_id: household.id,
         sync_status: eventInput.sync_status || 'pending',
-        created_by_member_id: activeMember.id,
+        created_by_member_id: activeMemberIdRef.current,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
@@ -1184,74 +923,40 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
 
   const addTodo = useCallback(
     (input: AddTodoInput): TodoItem => {
+      const samePriorityItems = todos.filter((t) => t.priority === (input.priority || 'normal'));
+      const minSortOrder = samePriorityItems.reduce(
+        (min, t) => Math.min(min, typeof t.sort_order === 'number' ? t.sort_order : 0),
+        0
+      );
+
       const newTodo: TodoItem = {
         id: generateId('todo'),
         household_id: household.id,
         title: input.title.trim(),
         notes: input.notes?.trim() || null,
-        category_slug: input.category_slug || 'family',
+        category_slug: input.category_slug === undefined ? null : input.category_slug,
         priority: input.priority || 'normal',
         assigned_member_id: input.assigned_member_id || null,
         due_date: input.due_date || null,
+        recurrence_interval: input.recurrence_interval || null,
+        sort_order: minSortOrder - 10,
         is_completed: false,
-        created_by_member_id: activeMember.id,
+        created_by_member_id: activeMemberIdRef.current,
         created_at: new Date().toISOString(),
       };
 
       setTodos((prev) => [newTodo, ...prev]);
 
-      let deadlineEvent: CalendarEvent | null = null;
-      if (newTodo.due_date) {
-        const catObj = todoCategories.find((c) => c.slug === newTodo.category_slug);
-        const catLabel = catObj ? catObj.name : 'ToDo';
-        const assignedIds = newTodo.assigned_member_id
-          ? [newTodo.assigned_member_id]
-          : adultMemberIds;
-
-        deadlineEvent = {
-          id: `ev-todo-${newTodo.id}`,
-          household_id: household.id,
-          title: `📌 Deadline [${catLabel}]: ${newTodo.title}`,
-          description: `${
-            newTodo.notes ? `${newTodo.notes} • ` : ''
-          }${
-            newTodo.assigned_member_id
-              ? 'Zugewiesenes Familien-ToDo'
-              : 'Offen für alle (jeder kann übernehmen)'
-          }`,
-          location: '8624 Grüt (ZH)',
-          start_at: `${newTodo.due_date}T00:00:00.000Z`,
-          end_at: `${newTodo.due_date}T23:59:59.000Z`,
-          is_all_day: true,
-          assigned_member_ids: assignedIds,
-          category: 'todo',
-          source_todo_id: newTodo.id,
-          sync_status: 'pending',
-          created_by_member_id: activeMember.id,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-
-        setCalendarEvents((prev) =>
-          [...prev, deadlineEvent!].sort(
-            (a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime()
-          )
-        );
-      }
-
       if (isLiveSupabase) {
         const supabase = createClient();
         if (supabase) {
           safeDb(supabase.from('todos').insert(newTodo), 'insert todo');
-          if (deadlineEvent) {
-            safeDb(supabase.from('calendar_events').insert(deadlineEvent), 'insert todo deadline event');
-          }
         }
       }
 
       return newTodo;
     },
-    [activeMember.id, adultMemberIds, household.id, isLiveSupabase, todoCategories]
+    [household.id, isLiveSupabase, todos]
   );
 
   const toggleTodoCompleted = useCallback(
@@ -1261,7 +966,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
 
       const nowCompleted = !target.is_completed;
       const completedAt = nowCompleted ? new Date().toISOString() : null;
-      const completedBy = nowCompleted ? activeMember.id : null;
+      const completedBy = nowCompleted ? activeMemberIdRef.current : null;
 
       setTodos((prev) =>
         prev.map((t) =>
@@ -1274,19 +979,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
               }
             : t
         )
-      );
-
-      setCalendarEvents((prev) =>
-        prev.map((ev) => {
-          if (ev.source_todo_id !== id) return ev;
-          const cleanTitle = ev.title.replace(/^✅ Erledigt:\s*/, '');
-          return {
-            ...ev,
-            title: nowCompleted ? `✅ Erledigt: ${cleanTitle}` : cleanTitle,
-            sync_status: 'pending',
-            updated_at: new Date().toISOString(),
-          };
-        })
       );
 
       if (isLiveSupabase) {
@@ -1306,25 +998,121 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [activeMember.id, isLiveSupabase, todos]
+    [isLiveSupabase, todos]
+  );
+
+  const completeTodoAndRemove = useCallback(
+    (id: string): { previousTodo: TodoItem; nextDueDate: string | null } | null => {
+      const target = todos.find((t) => t.id === id);
+      if (!target) return null;
+
+      if (target.recurrence_interval) {
+        const todayIso = new Date().toISOString().split('T')[0];
+        const nextDueDate = addRecurrenceInterval(todayIso, target.recurrence_interval);
+        const updatedTodo: TodoItem = {
+          ...target,
+          due_date: nextDueDate,
+          is_completed: false,
+          completed_by_member_id: null,
+          completed_at: null,
+        };
+
+        setTodos((prev) => prev.map((t) => (t.id === id ? updatedTodo : t)));
+
+        if (isLiveSupabase) {
+          const supabase = createClient();
+          if (supabase) {
+            safeDb(
+              supabase
+                .from('todos')
+                .update({
+                  due_date: nextDueDate,
+                  is_completed: false,
+                  completed_by_member_id: null,
+                  completed_at: null,
+                })
+                .eq('id', id),
+              'reschedule recurring todo'
+            );
+          }
+        }
+
+        return { previousTodo: target, nextDueDate };
+      }
+
+      setTodos((prev) => prev.filter((t) => t.id !== id));
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          safeDb(supabase.from('todos').delete().eq('id', id), 'complete+delete todo');
+        }
+      }
+
+      return { previousTodo: target, nextDueDate: null };
+    },
+    [isLiveSupabase, todos]
+  );
+
+  const restoreTodo = useCallback(
+    (todo: TodoItem) => {
+      const restored: TodoItem = {
+        ...todo,
+        is_completed: false,
+        completed_at: null,
+        completed_by_member_id: null,
+      };
+      setTodos((prev) =>
+        prev.some((t) => t.id === restored.id)
+          ? prev.map((t) => (t.id === restored.id ? restored : t))
+          : [restored, ...prev]
+      );
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          safeDb(supabase.from('todos').upsert(restored), 'restore todo');
+        }
+      }
+    },
+    [isLiveSupabase]
+  );
+
+  const reorderTodosWithinPriority = useCallback(
+    (priority: TodoPriority, orderedIds: string[]) => {
+      const orderMap = new Map<string, number>();
+      orderedIds.forEach((id, idx) => orderMap.set(id, (idx + 1) * 10));
+
+      setTodos((prev) =>
+        prev.map((t) =>
+          t.priority === priority && orderMap.has(t.id)
+            ? { ...t, sort_order: orderMap.get(t.id)! }
+            : t
+        )
+      );
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          orderedIds.forEach((id, idx) => {
+            safeDb(
+              supabase
+                .from('todos')
+                .update({ sort_order: (idx + 1) * 10 })
+                .eq('id', id),
+              'reorder todo'
+            );
+          });
+        }
+      }
+    },
+    [isLiveSupabase]
   );
 
   const claimTodo = useCallback(
     (id: string, memberId: string | null) => {
       setTodos((prev) =>
         prev.map((t) => (t.id === id ? { ...t, assigned_member_id: memberId } : t))
-      );
-
-      setCalendarEvents((prev) =>
-        prev.map((ev) => {
-          if (ev.source_todo_id !== id) return ev;
-          return {
-            ...ev,
-            assigned_member_ids: memberId ? [memberId] : adultMemberIds,
-            sync_status: 'pending',
-            updated_at: new Date().toISOString(),
-          };
-        })
       );
 
       if (isLiveSupabase) {
@@ -1337,7 +1125,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [adultMemberIds, isLiveSupabase]
+    [isLiveSupabase]
   );
 
   const updateTodo = useCallback(
@@ -1346,10 +1134,12 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       updates: {
         title?: string;
         notes?: string | null;
-        category_slug?: string;
+        category_slug?: string | null;
         priority?: TodoPriority;
         assigned_member_id?: string | null;
         due_date?: string | null;
+        recurrence_interval?: TodoRecurrence | null;
+        sort_order?: number | null;
       }
     ) => {
       const existing = todos.find((t) => t.id === id);
@@ -1364,6 +1154,10 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           ? { assigned_member_id: updates.assigned_member_id }
           : {}),
         ...(updates.due_date !== undefined ? { due_date: updates.due_date || null } : {}),
+        ...(updates.recurrence_interval !== undefined
+          ? { recurrence_interval: updates.recurrence_interval }
+          : {}),
+        ...(updates.sort_order !== undefined ? { sort_order: updates.sort_order } : {}),
       };
 
       const todoObj: TodoItem = {
@@ -1373,62 +1167,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
 
       setTodos((prev) => prev.map((t) => (t.id === id ? todoObj : t)));
 
-      if (todoObj.due_date) {
-        const catObj = todoCategories.find((c) => c.slug === todoObj.category_slug);
-        const catLabel = catObj ? catObj.name : 'ToDo';
-        const assignedIds = todoObj.assigned_member_id
-          ? [todoObj.assigned_member_id]
-          : adultMemberIds;
-        const prefix = todoObj.is_completed ? '✅ Erledigt: ' : '';
-        const newEvent: CalendarEvent = {
-          id: `ev-todo-${todoObj.id}`,
-          household_id: household.id,
-          title: `${prefix}📌 Deadline [${catLabel}]: ${todoObj.title}`,
-          description: `${todoObj.notes ? `${todoObj.notes} • ` : ''}${
-            todoObj.assigned_member_id
-              ? 'Zugewiesenes Familien-ToDo'
-              : 'Offen für alle (jeder kann übernehmen)'
-          }`,
-          location: '8624 Grüt (ZH)',
-          start_at: `${todoObj.due_date}T00:00:00.000Z`,
-          end_at: `${todoObj.due_date}T23:59:59.000Z`,
-          is_all_day: true,
-          assigned_member_ids: assignedIds,
-          category: 'todo',
-          source_todo_id: todoObj.id,
-          sync_status: 'pending',
-          created_by_member_id: todoObj.created_by_member_id,
-          created_at: todoObj.created_at,
-          updated_at: new Date().toISOString(),
-        };
-        setCalendarEvents((prev) => {
-          const filtered = prev.filter((ev) => ev.source_todo_id !== id);
-          return [...filtered, newEvent].sort(
-            (a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime()
-          );
-        });
-        if (isLiveSupabase) {
-          const supabase = createClient();
-          if (supabase) {
-            safeDb(
-              supabase.from('calendar_events').upsert(newEvent),
-              'upsert todo deadline event'
-            );
-          }
-        }
-      } else {
-        setCalendarEvents((prev) => prev.filter((ev) => ev.source_todo_id !== id));
-        if (isLiveSupabase) {
-          const supabase = createClient();
-          if (supabase) {
-            safeDb(
-              supabase.from('calendar_events').delete().eq('source_todo_id', id),
-              'delete todo deadline event'
-            );
-          }
-        }
-      }
-
       if (isLiveSupabase) {
         const supabase = createClient();
         if (supabase) {
@@ -1436,18 +1174,16 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [adultMemberIds, household.id, isLiveSupabase, todoCategories, todos]
+    [isLiveSupabase, todos]
   );
 
   const deleteTodo = useCallback((id: string) => {
     setTodos((prev) => prev.filter((t) => t.id !== id));
-    setCalendarEvents((prev) => prev.filter((ev) => ev.source_todo_id !== id));
 
     if (isLiveSupabase) {
       const supabase = createClient();
       if (supabase) {
         safeDb(supabase.from('todos').delete().eq('id', id), 'delete todo');
-        safeDb(supabase.from('calendar_events').delete().eq('source_todo_id', id), 'delete todo deadline event');
       }
     }
   }, [isLiveSupabase]);
@@ -1604,7 +1340,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         notes: needInput.notes || null,
         priority: needInput.priority || 'normal',
         is_purchased: false,
-        created_by_member_id: activeMember.id,
+        created_by_member_id: activeMemberIdRef.current,
         created_at: new Date().toISOString(),
       };
       setHouseholdNeeds((prev) => [newNeed, ...prev]);
@@ -1699,12 +1435,103 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isLiveSupabase]);
 
-  const updateMemberColor = useCallback((memberId: string, colorHex: string) => {
-    setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, color_hex: colorHex } : m)));
+  const completeNeedAndRemove = useCallback(
+    (id: string): HouseholdNeed | null => {
+      const target = householdNeeds.find((n) => n.id === id);
+      if (!target) return null;
+
+      setHouseholdNeeds((prev) => prev.filter((n) => n.id !== id));
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          safeDb(supabase.from('household_needs').delete().eq('id', id), 'complete+delete household_need');
+        }
+      }
+      return target;
+    },
+    [householdNeeds, isLiveSupabase]
+  );
+
+  const restoreHouseholdNeed = useCallback(
+    (need: HouseholdNeed) => {
+      const restored: HouseholdNeed = { ...need, is_purchased: false, purchased_at: null };
+      setHouseholdNeeds((prev) => (prev.some((n) => n.id === restored.id) ? prev : [restored, ...prev]));
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          safeDb(supabase.from('household_needs').upsert(restored), 'restore household_need');
+        }
+      }
+    },
+    [isLiveSupabase]
+  );
+
+  // Leisure Bucket List
+  const addLeisureIdea = useCallback(
+    (input: {
+      title: string;
+      audience: LeisureAudience;
+      tags?: string[];
+      url?: string | null;
+      notes?: string | null;
+    }) => {
+      if (!input.title.trim()) return;
+      const newIdea: LeisureIdea = {
+        id: generateId('idea'),
+        title: input.title.trim(),
+        audience: input.audience,
+        tags: input.tags || [],
+        url: input.url?.trim() || null,
+        notes: input.notes?.trim() || null,
+        created_by_member_id: activeMemberIdRef.current,
+        created_at: new Date().toISOString(),
+      };
+      setLeisureIdeas((prev) => [newIdea, ...prev]);
+    },
+    []
+  );
+
+  const deleteLeisureIdea = useCallback((id: string) => {
+    setLeisureIdeas((prev) => prev.filter((idea) => idea.id !== id));
   }, []);
 
-  const updateDefaultPortions = useCallback((portions: number) => {
-    setHousehold((prev) => ({ ...prev, default_portions: portions }));
+  // iPad Kiosk Adult Profile Prompt (2-min session)
+  const runWithKioskActor = useCallback(
+    (action: () => void) => {
+      if (!isKioskMode) {
+        action();
+        return;
+      }
+      if (Date.now() < kioskSessionUntilRef.current) {
+        kioskSessionUntilRef.current = Date.now() + 2 * 60 * 1000;
+        action();
+        return;
+      }
+      pendingKioskActionRef.current = action;
+      setIsKioskActorPromptOpen(true);
+    },
+    [isKioskMode]
+  );
+
+  const confirmKioskActor = useCallback((memberId: string) => {
+    activeMemberIdRef.current = memberId;
+    setActiveMemberIdState(memberId);
+    kioskSessionUntilRef.current = Date.now() + 2 * 60 * 1000;
+    setIsKioskActorPromptOpen(false);
+    const pending = pendingKioskActionRef.current;
+    pendingKioskActionRef.current = null;
+    if (pending) pending();
+  }, []);
+
+  const cancelKioskActor = useCallback(() => {
+    pendingKioskActionRef.current = null;
+    setIsKioskActorPromptOpen(false);
+  }, []);
+
+  const updateMemberColor = useCallback((memberId: string, colorHex: string) => {
+    setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, color_hex: colorHex } : m)));
   }, []);
 
   return (
@@ -1723,19 +1550,10 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         addOrMergeShoppingItems,
         updateShoppingItem,
         toggleShoppingItem,
+        completeShoppingItemAndRemove,
+        restoreShoppingItem,
         deleteShoppingItem,
         clearCheckedShoppingItems,
-        recipes,
-        addRecipe,
-        updateRecipe,
-        mealWishes,
-        addMealWish,
-        deleteMealWish,
-        mealPlans,
-        addMealPlan,
-        updateMealPlan,
-        updateMealPlanPortions,
-        deleteMealPlan,
         calendarEvents,
         addCalendarEvent,
         deleteCalendarEvent,
@@ -1749,17 +1567,28 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         addTodo,
         updateTodo,
         toggleTodoCompleted,
+        completeTodoAndRemove,
+        restoreTodo,
+        reorderTodosWithinPriority,
         claimTodo,
         deleteTodo,
         leisureActivities,
+        leisureIdeas,
+        addLeisureIdea,
+        deleteLeisureIdea,
         householdNeeds,
         addHouseholdNeed,
         updateHouseholdNeed,
         toggleHouseholdNeedPurchased,
+        completeNeedAndRemove,
+        restoreHouseholdNeed,
         deleteHouseholdNeed,
+        isKioskActorPromptOpen,
+        runWithKioskActor,
+        confirmKioskActor,
+        cancelKioskActor,
         getMemberById,
         updateMemberColor,
-        updateDefaultPortions,
       }}
     >
       {children}

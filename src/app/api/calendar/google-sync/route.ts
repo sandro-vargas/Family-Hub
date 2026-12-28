@@ -165,8 +165,8 @@ export async function POST(request: Request) {
     const calendarId: string =
       process.env.GOOGLE_CALENDAR_ID ||
       (body.calendarId && body.calendarId !== 'primary' ? body.calendarId : 'primary');
-    const syncMeals: boolean = body.syncMeals !== false;
-    const syncTodos: boolean = body.syncTodos !== false;
+    const syncMeals = false;
+    const syncTodos = false;
     const localEvents: CalendarEvent[] = Array.isArray(body.events) ? body.events : [];
 
     const accessToken = await getGoogleAccessToken();

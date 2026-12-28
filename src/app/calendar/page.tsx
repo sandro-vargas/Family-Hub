@@ -15,8 +15,6 @@ import {
   ChevronRight,
   List,
   Calendar as CalendarIcon,
-  Eye,
-  EyeOff,
 } from 'lucide-react';
 import { useFamily } from '@/context/family-context';
 import { CreatorBadge } from '@/components/creator-badge';
@@ -54,6 +52,7 @@ export default function CalendarPage() {
     isSyncingGoogle,
     syncWithGoogleCalendar,
     googleSyncConfig,
+    runWithKioskActor,
   } = useFamily();
 
   const today = new Date();
@@ -77,9 +76,8 @@ export default function CalendarPage() {
   const [description, setDescription] = useState('');
   const [assignedIds, setAssignedIds] = useState<string[]>([members[0]?.id || '']);
 
-  // Filters: Member Filter (Chiara always shown) + Auto Events Toggle (Default: false / hidden)
+  // Filters: Member Filter (Chiara always shown)
   const [filterMemberId, setFilterMemberId] = useState<string>('all');
-  const [showAutoEvents, setShowAutoEvents] = useState<boolean>(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
   const handleStartTimeChange = (newStart: string) => {
@@ -93,26 +91,15 @@ export default function CalendarPage() {
     );
   };
 
-  // Dedicated color logic:
-  // - Auto-generated entries (meal, todo, leisure) get dedicated colors
-  // - Manual entries: if > 1 person affected -> Gray (#64748B), if 1 person -> member's color_hex
-  const getEventVisual = (ev: CalendarEvent): { hex: string; label: string; isAuto: boolean } => {
-    if (ev.category === 'meal') {
-      return { hex: '#10B981', label: '🍽️ Essen (Auto)', isAuto: true };
-    }
-    if (ev.category === 'todo') {
-      return { hex: '#D97706', label: '📌 ToDo (Auto)', isAuto: true };
-    }
-    if (ev.category === 'leisure') {
-      return { hex: '#0EA5E9', label: '🏔️ Ausflug (Auto)', isAuto: true };
-    }
-
+  // Color logic:
+  // - If > 1 person affected -> Gray (#64748B), if 1 person -> member's color_hex
+  const getEventVisual = (ev: CalendarEvent): { hex: string; label: string } => {
     if (ev.assigned_member_ids.length > 1) {
       const names = ev.assigned_member_ids
         .map((id) => getMemberById(id)?.display_name)
         .filter(Boolean)
         .join(' + ');
-      return { hex: '#64748B', label: names || 'Mehrere Personen', isAuto: false };
+      return { hex: '#64748B', label: names || 'Mehrere Personen' };
     }
 
     if (ev.assigned_member_ids.length === 1) {
@@ -120,11 +107,10 @@ export default function CalendarPage() {
       return {
         hex: m?.color_hex || '#5CA6CE',
         label: m?.display_name || 'Termin',
-        isAuto: false,
       };
     }
 
-    return { hex: '#64748B', label: 'Termin', isAuto: false };
+    return { hex: '#64748B', label: 'Termin' };
   };
 
   const handlePrevMonth = () => {
@@ -163,20 +149,22 @@ export default function CalendarPage() {
       ? `${dateStr}T23:59:59.000Z`
       : new Date(`${dateStr}T${endTime}:00`).toISOString();
 
-    addCalendarEvent({
-      title: title.trim(),
-      description: description.trim() || null,
-      location: location.trim() || null,
-      start_at: startIso,
-      end_at: endIso,
-      is_all_day: isAllDay,
-      assigned_member_ids: assignedIds.length > 0 ? assignedIds : [members[0].id],
-      category: 'family',
-    });
+    runWithKioskActor(() => {
+      addCalendarEvent({
+        title: title.trim(),
+        description: description.trim() || null,
+        location: location.trim() || null,
+        start_at: startIso,
+        end_at: endIso,
+        is_all_day: isAllDay,
+        assigned_member_ids: assignedIds.length > 0 ? assignedIds : [members[0].id],
+        category: 'family',
+      });
 
-    setTitle('');
-    setLocation('');
-    setDescription('');
+      setTitle('');
+      setLocation('');
+      setDescription('');
+    });
   };
 
   const handleTriggerGoogleSync = async () => {
@@ -186,13 +174,11 @@ export default function CalendarPage() {
   };
 
   // Filter Events:
-  // 1. Auto-generated entries (meal, todo, leisure) are hidden by default unless showAutoEvents is true
+  // 1. ToDo and legacy Meal events are never shown in the calendar
   // 2. Chiara (MEMBER_TOCHTER_ID) is ALWAYS shown even when filtering for Sandro or Jenni
   const visibleEvents = useMemo(() => {
     return calendarEvents.filter((ev) => {
-      const isAuto =
-        ev.category === 'meal' || ev.category === 'todo' || ev.category === 'leisure';
-      if (isAuto && !showAutoEvents) return false;
+      if (ev.category === 'meal' || ev.category === 'todo') return false;
 
       if (filterMemberId === 'all') return true;
 
@@ -200,7 +186,7 @@ export default function CalendarPage() {
       const includesChiara = ev.assigned_member_ids.includes(MEMBER_TOCHTER_ID);
       return includesSelected || includesChiara;
     });
-  }, [calendarEvents, filterMemberId, showAutoEvents]);
+  }, [calendarEvents, filterMemberId]);
 
   // Build Month Grid matrix
   const firstDayOfMonth = new Date(currentYear, currentMonth, 1);
@@ -370,23 +356,6 @@ export default function CalendarPage() {
                 );
               })}
           </div>
-
-          {/* Toggle for Auto-Generated Entries (Default: hidden) */}
-          <button
-            type="button"
-            onClick={() => setShowAutoEvents((prev) => !prev)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${
-              showAutoEvents
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                : 'bg-[#F4F7F5] border-slate-200 text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {showAutoEvents ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            <span>
-              Automatische Einträge (Essen, ToDo, Ausflüge){' '}
-              {showAutoEvents ? 'eingeblendet' : 'ausgeblendet'}
-            </span>
-          </button>
         </div>
       </div>
 
@@ -545,20 +514,6 @@ export default function CalendarPage() {
               <span className="inline-flex items-center gap-1 font-semibold">
                 <span className="h-2.5 w-2.5 rounded-full bg-[#64748B]" />
                 &gt;1 Person (Grau)
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2 pt-0.5">
-              <span className="inline-flex items-center gap-1 font-semibold">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#10B981]" />
-                Essen (Auto)
-              </span>
-              <span className="inline-flex items-center gap-1 font-semibold">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#D97706]" />
-                ToDo (Auto)
-              </span>
-              <span className="inline-flex items-center gap-1 font-semibold">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#0EA5E9]" />
-                Ausflug (Auto)
               </span>
             </div>
           </div>

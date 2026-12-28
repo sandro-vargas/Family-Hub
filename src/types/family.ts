@@ -11,6 +11,14 @@ export type EventCategory =
   | 'other';
 export type NeedPriority = 'low' | 'normal' | 'high';
 export type TodoPriority = 'low' | 'normal' | 'high';
+export type TodoRecurrence =
+  | 'weekly'
+  | 'biweekly'
+  | 'monthly'
+  | 'quarterly'
+  | 'semiannual'
+  | 'yearly';
+export type LeisureAudience = 'family' | 'couple' | 'both';
 export type MealSlotType = 'lunch' | 'dinner' | 'other';
 export type LeisureCategory =
   | 'outdoor'
@@ -183,13 +191,26 @@ export interface TodoItem {
   household_id: string;
   title: string;
   notes?: string | null;
-  category_slug: string;
+  category_slug: string | null;
   priority: TodoPriority;
   assigned_member_id?: string | null; // null = Offen für alle (jeder kann übernehmen)
-  due_date?: string | null;           // YYYY-MM-DD (erscheint automatisch im Kalender)
+  due_date?: string | null;           // YYYY-MM-DD
+  recurrence_interval?: TodoRecurrence | null;
+  sort_order?: number | null;
   is_completed: boolean;
   completed_by_member_id?: string | null;
   completed_at?: string | null;
+  created_by_member_id: string;
+  created_at: string;
+}
+
+export interface LeisureIdea {
+  id: string;
+  title: string;
+  audience: LeisureAudience;
+  tags: string[];
+  url?: string | null;
+  notes?: string | null;
   created_by_member_id: string;
   created_at: string;
 }

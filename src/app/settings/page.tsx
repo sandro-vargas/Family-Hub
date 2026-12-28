@@ -14,10 +14,8 @@ import { useFamily } from '@/context/family-context';
 
 export default function SettingsPage() {
   const {
-    household,
     members,
     updateMemberColor,
-    updateDefaultPortions,
     isLiveSupabase,
   } = useFamily();
 
@@ -58,7 +56,7 @@ export default function SettingsPage() {
           Familienmitglieder & Ersteller-Farben
         </h2>
         <p className="text-xs text-slate-600">
-          Jeder Eintrag (Termin, Essen, ToDo, Einkaufsliste, Galaxus) trägt das Farbkürzel der Person, die ihn erstellt hat. Auf dem iPad im Wohnzimmer kann oben rechts per 1-Tap umgeschaltet werden.
+          Jeder Eintrag (Termin, ToDo, Einkaufsliste, Bedarf) trägt das Farbkürzel der Person, die ihn erstellt hat. Auf dem iPad im Wohnzimmer kann oben rechts per 1-Tap umgeschaltet werden.
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -88,32 +86,6 @@ export default function SettingsPage() {
                 title="Farbe ändern"
               />
             </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Default Portions */}
-      <div className="bg-white p-6 rounded-2xl shadow-xs border border-slate-200/90 space-y-3">
-        <h2 className="font-bold text-base text-[#1E293B]">
-          Standard-Portionengrösse für die KI-Essensplanung
-        </h2>
-        <p className="text-xs text-slate-600">
-          Standardmässig auf 4–5 Portionen eingestellt, damit das Abendessen am nächsten Tag als Mittagessen aufgewärmt werden kann.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {[2, 3, 4, 5, 6].map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => updateDefaultPortions(p)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
-                household.default_portions === p
-                  ? 'bg-[#74956C] text-white'
-                  : 'bg-[#F4F7F5] text-slate-700 border border-slate-200'
-              }`}
-            >
-              {p} Portionen
-            </button>
           ))}
         </div>
       </div>

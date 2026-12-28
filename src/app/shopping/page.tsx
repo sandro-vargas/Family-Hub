@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ShoppingCart,
   Plus,
@@ -14,6 +14,7 @@ import {
   Pencil,
   X,
   Sparkles,
+  RotateCcw,
 } from 'lucide-react';
 import { useFamily, detectStoreCategorySlug } from '@/context/family-context';
 import { CreatorBadge } from '@/components/creator-badge';
@@ -27,9 +28,10 @@ export default function ShoppingPage() {
     shoppingItems,
     addOrMergeShoppingItems,
     updateShoppingItem,
-    toggleShoppingItem,
+    completeShoppingItemAndRemove,
+    restoreShoppingItem,
     deleteShoppingItem,
-    clearCheckedShoppingItems,
+    runWithKioskActor,
     activeMember,
   } = useFamily();
 
@@ -39,6 +41,33 @@ export default function ShoppingPage() {
   const [selectedCat, setSelectedCat] = useState('auto');
   const [showSortModal, setShowSortModal] = useState(false);
   const [pushNotifiedMessage, setPushNotifiedMessage] = useState<string | null>(null);
+
+  // 10s Undo Banner State
+  const [lastCompletedItem, setLastCompletedItem] = useState<ShoppingItem | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
+
+  const handleCompleteShoppingItem = (id: string) => {
+    const removed = completeShoppingItemAndRemove(id);
+    if (!removed) return;
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setLastCompletedItem(removed);
+    undoTimerRef.current = setTimeout(() => {
+      setLastCompletedItem(null);
+    }, 10_000);
+  };
+
+  const handleUndoShoppingItem = () => {
+    if (!lastCompletedItem) return;
+    restoreShoppingItem(lastCompletedItem);
+    setLastCompletedItem(null);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+  };
 
   // Inline Edit State
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -58,25 +87,28 @@ export default function ShoppingPage() {
     const qtyNum = itemQty ? Number(itemQty.replace(',', '.')) : null;
     const targetCategory =
       selectedCat === 'auto' ? detectStoreCategorySlug(itemName.trim()) : selectedCat;
+    const trimmedName = itemName.trim();
 
-    addOrMergeShoppingItems([
-      {
-        name: itemName.trim(),
-        quantity: qtyNum,
-        unit: qtyNum ? itemUnit : null,
-        store_category_slug: targetCategory,
-      },
-    ]);
+    runWithKioskActor(() => {
+      addOrMergeShoppingItems([
+        {
+          name: trimmedName,
+          quantity: qtyNum,
+          unit: qtyNum ? itemUnit : null,
+          store_category_slug: targetCategory,
+        },
+      ]);
 
-    const catLabel = categories.find((c) => c.slug === targetCategory)?.name || 'Sonstiges';
-    setPushNotifiedMessage(
-      `Hinzugefügt: „${itemName.trim()}“ → ${catLabel} (${activeMember.display_name})`
-    );
-    setTimeout(() => setPushNotifiedMessage(null), 3500);
+      const catLabel = categories.find((c) => c.slug === targetCategory)?.name || 'Sonstiges';
+      setPushNotifiedMessage(
+        `Hinzugefügt: „${trimmedName}“ → ${catLabel}`
+      );
+      setTimeout(() => setPushNotifiedMessage(null), 3500);
 
-    setItemName('');
-    setItemQty('');
-    setSelectedCat('auto');
+      setItemName('');
+      setItemQty('');
+      setSelectedCat('auto');
+    });
   };
 
   const startEditing = (item: ShoppingItem) => {
@@ -114,16 +146,35 @@ export default function ShoppingPage() {
   };
 
   const uncheckedItems = shoppingItems.filter((i) => !i.is_checked);
-  const checkedItems = shoppingItems.filter((i) => i.is_checked);
 
   return (
     <div className="space-y-4">
+      {/* 10s Undo Banner */}
+      {lastCompletedItem && (
+        <div className="bg-[#1E293B] text-white px-4 py-2.5 rounded-2xl shadow-md flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-semibold min-w-0">
+            <CheckCircle2 className="h-4 w-4 text-[#74956C] shrink-0" />
+            <span className="truncate">
+              Abgehakt & entfernt: <strong>„{lastCompletedItem.name}“</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleUndoShoppingItem}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-[#1E293B] hover:bg-slate-100 text-xs font-extrabold shrink-0 transition-colors"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Rückgängig
+          </button>
+        </div>
+      )}
+
       {/* Compact Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5 rounded-2xl shadow-xs border border-slate-200/90">
         <div className="flex items-center gap-2.5">
           <ShoppingCart className="h-5 w-5 text-[#74956C]" />
           <h1 className="text-base sm:text-lg font-extrabold text-[#1E293B]">
-            Einkaufsliste
+            Einkaufsliste ({uncheckedItems.length})
           </h1>
           <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#74956C]/15 text-[#74956C]">
             Auto-Kategorie & Mengen-Addition
@@ -139,16 +190,6 @@ export default function ShoppingPage() {
             <ArrowUpDown className="h-3.5 w-3.5" />
             <span>Laden-Reihenfolge</span>
           </button>
-          {checkedItems.length > 0 && (
-            <button
-              type="button"
-              onClick={clearCheckedShoppingItems}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-red-50 text-red-700 hover:bg-red-100 transition-colors"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Erledigte ({checkedItems.length}) löschen</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -300,7 +341,7 @@ export default function ShoppingPage() {
           <CheckCircle2 className="h-10 w-10 text-[#74956C] mx-auto mb-2" />
           <h3 className="font-bold text-base text-[#1E293B]">Alles eingekauft!</h3>
           <p className="text-xs text-slate-600 mt-1">
-            Füge oben neue Produkte hinzu oder plane ein Essen mit der Rezept-KI.
+            Füge oben neue Produkte hinzu — die Kategorie wird automatisch erkannt.
           </p>
         </div>
       ) : (
@@ -402,7 +443,7 @@ export default function ShoppingPage() {
                     return (
                       <li
                         key={item.id}
-                        onClick={() => toggleShoppingItem(item.id)}
+                        onClick={() => handleCompleteShoppingItem(item.id)}
                         className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[#74956C]/5 cursor-pointer transition-colors select-none"
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -448,35 +489,6 @@ export default function ShoppingPage() {
               </div>
             );
           })}
-        </div>
-      )}
-
-      {/* Checked / Purchased Items Section */}
-      {checkedItems.length > 0 && (
-        <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 px-2">
-            Bereits im Einkaufswagen ({checkedItems.length})
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-            {checkedItems.map((item) => (
-              <div
-                key={item.id}
-                onClick={() => toggleShoppingItem(item.id)}
-                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-100 text-slate-500 text-xs cursor-pointer hover:bg-slate-200/70 transition-colors"
-              >
-                <div className="flex items-center gap-2 truncate">
-                  <span className="h-5 w-5 rounded-md bg-[#74956C] text-white flex items-center justify-center shrink-0">
-                    <Check className="h-3.5 w-3.5" />
-                  </span>
-                  <span className="line-through truncate font-medium">
-                    {item.quantity ? `${item.quantity} ${item.unit || ''} ` : ''}
-                    {item.name}
-                  </span>
-                </div>
-                <CreatorBadge memberId={item.created_by_member_id} showName={false} />
-              </div>
-            ))}
-          </div>
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   PackagePlus,
   ExternalLink,
@@ -11,6 +11,8 @@ import {
   Pencil,
   X,
   ArrowDownWideNarrow,
+  RotateCcw,
+  CheckCircle2,
 } from 'lucide-react';
 import { useFamily } from '@/context/family-context';
 import { CreatorBadge } from '@/components/creator-badge';
@@ -42,8 +44,10 @@ export default function HouseholdNeedsPage() {
     householdNeeds,
     addHouseholdNeed,
     updateHouseholdNeed,
-    toggleHouseholdNeedPurchased,
+    completeNeedAndRemove,
+    restoreHouseholdNeed,
     deleteHouseholdNeed,
+    runWithKioskActor,
   } = useFamily();
 
   const [urlOrTitleInput, setUrlOrTitleInput] = useState('');
@@ -51,58 +55,87 @@ export default function HouseholdNeedsPage() {
   const [priorityInput, setPriorityInput] = useState<NeedPriority>('normal');
   const [isLoadingMeta, setIsLoadingMeta] = useState(false);
 
+  // 10s Undo Banner State
+  const [lastCompletedNeed, setLastCompletedNeed] = useState<HouseholdNeed | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    };
+  }, []);
+
+  const handleCompleteNeed = (id: string) => {
+    const removed = completeNeedAndRemove(id);
+    if (!removed) return;
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setLastCompletedNeed(removed);
+    undoTimerRef.current = setTimeout(() => {
+      setLastCompletedNeed(null);
+    }, 10_000);
+  };
+
+  const handleUndoNeed = () => {
+    if (!lastCompletedNeed) return;
+    restoreHouseholdNeed(lastCompletedNeed);
+    setLastCompletedNeed(null);
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+  };
+
   // Edit State
   const [editingNeedId, setEditingNeedId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editPriority, setEditPriority] = useState<NeedPriority>('normal');
 
-  const handleAddNeed = async (e: React.FormEvent) => {
+  const handleAddNeed = (e: React.FormEvent) => {
     e.preventDefault();
     const raw = urlOrTitleInput.trim();
     if (!raw) return;
 
-    const hasUrl = /https?:\/\/[^\s]+/i.test(raw);
+    runWithKioskActor(async () => {
+      const hasUrl = /https?:\/\/[^\s]+/i.test(raw);
 
-    if (hasUrl) {
-      setIsLoadingMeta(true);
-      try {
-        const res = await fetch('/api/metadata/galaxus', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: raw }),
-        });
-        const meta = await res.json();
-        addHouseholdNeed({
-          title: meta.title || raw,
-          product_url: meta.product_url || raw,
-          image_url: meta.image_url || null,
-          merchant: meta.merchant || 'galaxus.ch',
-          notes: notesInput.trim() || null,
-          priority: priorityInput,
-        });
-      } catch {
+      if (hasUrl) {
+        setIsLoadingMeta(true);
+        try {
+          const res = await fetch('/api/metadata/galaxus', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: raw }),
+          });
+          const meta = await res.json();
+          addHouseholdNeed({
+            title: meta.title || raw,
+            product_url: meta.product_url || raw,
+            image_url: meta.image_url || null,
+            merchant: meta.merchant || 'galaxus.ch',
+            notes: notesInput.trim() || null,
+            priority: priorityInput,
+          });
+        } catch {
+          addHouseholdNeed({
+            title: raw,
+            product_url: raw,
+            merchant: 'galaxus.ch',
+            notes: notesInput.trim() || null,
+            priority: priorityInput,
+          });
+        } finally {
+          setIsLoadingMeta(false);
+        }
+      } else {
         addHouseholdNeed({
           title: raw,
-          product_url: raw,
-          merchant: 'galaxus.ch',
           notes: notesInput.trim() || null,
           priority: priorityInput,
         });
-      } finally {
-        setIsLoadingMeta(false);
       }
-    } else {
-      addHouseholdNeed({
-        title: raw,
-        notes: notesInput.trim() || null,
-        priority: priorityInput,
-      });
-    }
 
-    setUrlOrTitleInput('');
-    setNotesInput('');
-    setPriorityInput('normal');
+      setUrlOrTitleInput('');
+      setNotesInput('');
+      setPriorityInput('normal');
+    });
   };
 
   const handleStartEdit = (need: HouseholdNeed) => {
@@ -129,13 +162,27 @@ export default function HouseholdNeedsPage() {
       .sort((a, b) => PRIORITY_META[b.priority].rank - PRIORITY_META[a.priority].rank);
   }, [householdNeeds]);
 
-  const purchasedNeeds = useMemo(
-    () => householdNeeds.filter((n) => n.is_purchased),
-    [householdNeeds]
-  );
-
   return (
     <div className="space-y-4">
+      {/* 10s Undo Banner */}
+      {lastCompletedNeed && (
+        <div className="bg-[#1E293B] text-white px-4 py-2.5 rounded-2xl shadow-md flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-semibold min-w-0">
+            <CheckCircle2 className="h-4 w-4 text-[#74956C] shrink-0" />
+            <span className="truncate">
+              Als besorgt entfernt: <strong>„{lastCompletedNeed.title}“</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleUndoNeed}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-[#1E293B] hover:bg-slate-100 text-xs font-extrabold shrink-0 transition-colors"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Rückgängig
+          </button>
+        </div>
+      )}
       {/* Compact Header */}
       <div className="bg-white px-4 py-2.5 rounded-2xl shadow-xs border border-slate-200/90 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
@@ -270,7 +317,7 @@ export default function HouseholdNeedsPage() {
                   <div className="flex items-start gap-3 min-w-0">
                     <button
                       type="button"
-                      onClick={() => toggleHouseholdNeedPurchased(need.id)}
+                      onClick={() => handleCompleteNeed(need.id)}
                       className="mt-0.5 h-5 w-5 rounded-lg border-2 border-[#74956C] bg-white hover:bg-[#74956C]/15 flex items-center justify-center shrink-0"
                       title="Als besorgt markieren"
                     />
@@ -318,7 +365,7 @@ export default function HouseholdNeedsPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => toggleHouseholdNeedPurchased(need.id)}
+                      onClick={() => handleCompleteNeed(need.id)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#74956C] text-white text-xs font-bold hover:bg-[#618059]"
                     >
                       <Check className="h-3.5 w-3.5" />
@@ -339,27 +386,6 @@ export default function HouseholdNeedsPage() {
           </ul>
         )}
       </div>
-
-      {/* Purchased Items Archive */}
-      {purchasedNeeds.length > 0 && (
-        <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Bereits bestellt / besorgt ({purchasedNeeds.length})
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {purchasedNeeds.map((n) => (
-              <div
-                key={n.id}
-                onClick={() => toggleHouseholdNeedPurchased(n.id)}
-                className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-100 text-xs text-slate-500 cursor-pointer"
-              >
-                <span className="line-through truncate font-medium">{n.title}</span>
-                <CreatorBadge memberId={n.created_by_member_id} showName={false} />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
