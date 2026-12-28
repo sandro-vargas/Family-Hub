@@ -51,6 +51,54 @@ html.dark-theme main [class*="bg-slate-100/"] {
   color: #e2e8f0;
 }
 
+html.dark-theme main .bg-slate-200,
+html.dark-theme main [class*="bg-slate-200/"],
+html.dark-theme main .bg-slate-300,
+html.dark-theme main .bg-gray-100,
+html.dark-theme main .bg-gray-200 {
+  background-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark-theme main button.bg-\[\#1E293B\] {
+  background-color: #334155 !important;
+  color: #f8fafc !important;
+  border-color: #475569 !important;
+}
+
+html.dark-theme main .bg-amber-50,
+html.dark-theme main .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  color: #fcd34d !important;
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+
+html.dark-theme main .text-amber-900,
+html.dark-theme main .text-amber-800,
+html.dark-theme main .text-amber-700 {
+  color: #fcd34d !important;
+}
+
+html.dark-theme main .bg-rose-50,
+html.dark-theme main .bg-rose-100,
+html.dark-theme main .bg-red-50 {
+  background-color: rgba(244, 63, 94, 0.18) !important;
+  color: #fda4af !important;
+  border-color: rgba(244, 63, 94, 0.35) !important;
+}
+
+html.dark-theme main .text-rose-800,
+html.dark-theme main .text-rose-700,
+html.dark-theme main .text-red-700 {
+  color: #fda4af !important;
+}
+
+html.dark-theme main .bg-sky-50,
+html.dark-theme main .bg-emerald-50 {
+  background-color: rgba(56, 189, 248, 0.14) !important;
+  color: #bae6fd !important;
+}
+
 html.dark-theme main .border-white,
 html.dark-theme main [class*="border-white/"],
 html.dark-theme main .border-slate-100,
@@ -100,6 +148,13 @@ html.dark-theme main textarea::placeholder {
 
 html.dark-theme main .hover\:bg-slate-50:hover,
 html.dark-theme main .hover\:bg-slate-100:hover,
-html.dark-theme main .hover\:bg-white:hover {
-  background-color: #334155 !important;
+html.dark-theme main .hover\:bg-slate-200:hover,
+html.dark-theme main .hover\:bg-slate-300:hover,
+html.dark-theme main [class*="hover:bg-slate-200/"]:hover,
+html.dark-theme main .hover\:bg-white:hover,
+html.dark-theme main .hover\:bg-sky-50:hover,
+html.dark-theme main .hover\:bg-red-50:hover,
+html.dark-theme main .hover\:bg-rose-100:hover,
+html.dark-theme main .hover\:bg-amber-100:hover {
+  background-color: #475569 !important;
 }

@@ -114,7 +114,7 @@ export const INITIAL_TODO_CATEGORIES: TodoCategory[] = [
     id: 'tcat-admin',
     household_id: DEFAULT_HOUSEHOLD_ID,
     slug: 'admin_finance',
-    name: 'Admin & Finanzen',
+    name: 'Admin',
     color_hex: '#5CA6CE',
     is_default: true,
   },
