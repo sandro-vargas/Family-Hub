@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f3f2ef;
+  --foreground: #242320;
 }
 
 @theme inline {
@@ -12,43 +12,70 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
 
-/* Global Dark Theme (Automatic 19:00-07:00 or Manual Toggle) */
+/* ============================================================
+   STIL C — Calm Warmgrau & Taupe (Light Mode Harmony)
+   ============================================================ */
+main .bg-\[\#F4F7F5\],
+main [class*="bg-[#F4F7F5]"] {
+  background-color: #f7f6f3;
+}
+
+main .border-slate-200,
+main [class*="border-slate-200/"] {
+  border-color: #e5e2dc;
+}
+
+main .border-slate-300 {
+  border-color: #d7d3cb;
+}
+
+main .bg-\[\#74956C\] {
+  background-color: #5c5a52;
+}
+main .hover\:bg-\[\#618059\]:hover {
+  background-color: #494740;
+}
+
+main .bg-\[\#5CA6CE\] {
+  background-color: #6b685f;
+}
+main .hover\:bg-\[\#488eb5\]:hover {
+  background-color: #55524b;
+}
+
+/* ============================================================
+   STIL C — Warm Espresso-Grau Dark Theme (19:00-07:00 / Manual)
+   ============================================================ */
 html.dark-theme {
   color-scheme: dark;
 }
 
 html.dark-theme body {
-  background: #0b1120;
-  color: #f8fafc;
+  background: #151412;
+  color: #f4f2ed;
 }
 
 html.dark-theme main .bg-white,
 html.dark-theme main [class*="bg-white/"] {
-  background-color: #1e293b !important;
-  color: #f8fafc;
+  background-color: #1f1e1b !important;
+  color: #f4f2ed;
 }
 
 html.dark-theme main .bg-\[\#F4F7F5\],
 html.dark-theme main [class*="bg-[#F4F7F5]"],
+html.dark-theme main .bg-\[\#F7F6F3\],
 html.dark-theme main .bg-slate-50,
 html.dark-theme main [class*="bg-slate-50/"],
 html.dark-theme main .bg-slate-100,
 html.dark-theme main [class*="bg-slate-100/"] {
-  background-color: #0f172a !important;
-  color: #e2e8f0;
+  background-color: #181714 !important;
+  color: #e6e3dc;
 }
 
 html.dark-theme main .bg-slate-200,
@@ -56,47 +83,54 @@ html.dark-theme main [class*="bg-slate-200/"],
 html.dark-theme main .bg-slate-300,
 html.dark-theme main .bg-gray-100,
 html.dark-theme main .bg-gray-200 {
-  background-color: #334155 !important;
-  color: #f1f5f9 !important;
+  background-color: #2f2d28 !important;
+  color: #f4f2ed !important;
 }
 
-html.dark-theme main button.bg-\[\#1E293B\] {
-  background-color: #334155 !important;
-  color: #f8fafc !important;
-  border-color: #475569 !important;
+html.dark-theme main button.bg-\[\#1E293B\],
+html.dark-theme main button.bg-\[\#5C5A52\] {
+  background-color: #c4b9a5 !important;
+  color: #151412 !important;
+  border-color: #c4b9a5 !important;
+}
+
+html.dark-theme main .bg-\[\#74956C\],
+html.dark-theme main .bg-\[\#5CA6CE\] {
+  background-color: #c4b9a5 !important;
+  color: #151412 !important;
 }
 
 html.dark-theme main .bg-amber-50,
 html.dark-theme main .bg-amber-100 {
-  background-color: rgba(245, 158, 11, 0.16) !important;
-  color: #fcd34d !important;
-  border-color: rgba(245, 158, 11, 0.35) !important;
+  background-color: rgba(198, 146, 58, 0.16) !important;
+  color: #e6bd70 !important;
+  border-color: rgba(198, 146, 58, 0.35) !important;
 }
 
 html.dark-theme main .text-amber-900,
 html.dark-theme main .text-amber-800,
 html.dark-theme main .text-amber-700 {
-  color: #fcd34d !important;
+  color: #e6bd70 !important;
 }
 
 html.dark-theme main .bg-rose-50,
 html.dark-theme main .bg-rose-100,
 html.dark-theme main .bg-red-50 {
-  background-color: rgba(244, 63, 94, 0.18) !important;
-  color: #fda4af !important;
-  border-color: rgba(244, 63, 94, 0.35) !important;
+  background-color: rgba(185, 92, 85, 0.18) !important;
+  color: #e7a09a !important;
+  border-color: rgba(185, 92, 85, 0.35) !important;
 }
 
 html.dark-theme main .text-rose-800,
 html.dark-theme main .text-rose-700,
 html.dark-theme main .text-red-700 {
-  color: #fda4af !important;
+  color: #e7a09a !important;
 }
 
 html.dark-theme main .bg-sky-50,
 html.dark-theme main .bg-emerald-50 {
-  background-color: rgba(56, 189, 248, 0.14) !important;
-  color: #bae6fd !important;
+  background-color: rgba(196, 185, 165, 0.14) !important;
+  color: #e6e3dc !important;
 }
 
 html.dark-theme main .border-white:not([style*="border-left-color"]),
@@ -105,53 +139,54 @@ html.dark-theme main .border-slate-100:not([style*="border-left-color"]),
 html.dark-theme main .border-slate-200:not([style*="border-left-color"]),
 html.dark-theme main [class*="border-slate-200/"]:not([style*="border-left-color"]),
 html.dark-theme main .border-slate-300:not([style*="border-left-color"]) {
-  border-color: #334155 !important;
+  border-color: #33302b !important;
 }
 
 html.dark-theme main .border-slate-100[style*="border-left-color"],
 html.dark-theme main .border-slate-200[style*="border-left-color"],
 html.dark-theme main [class*="border-slate-200/"][style*="border-left-color"] {
-  border-top-color: #334155 !important;
-  border-right-color: #334155 !important;
-  border-bottom-color: #334155 !important;
+  border-top-color: #33302b !important;
+  border-right-color: #33302b !important;
+  border-bottom-color: #33302b !important;
 }
 
 html.dark-theme main .text-\[\#1E293B\],
+html.dark-theme main .text-\[\#242320\],
 html.dark-theme main .text-slate-900,
 html.dark-theme main .text-slate-800 {
-  color: #f8fafc !important;
+  color: #f4f2ed !important;
 }
 
 html.dark-theme main .text-slate-700,
 html.dark-theme main .text-slate-600 {
-  color: #cbd5e1 !important;
+  color: #ccc7bd !important;
 }
 
 html.dark-theme main .text-\[\#3b5236\],
 html.dark-theme main .text-\[\#4d6847\] {
-  color: #a3c99a !important;
+  color: #a9c0ab !important;
 }
 
 html.dark-theme main .text-\[\#2d7ba4\] {
-  color: #7cc4ea !important;
+  color: #93bfd6 !important;
 }
 
 html.dark-theme main .text-slate-500,
 html.dark-theme main .text-slate-400 {
-  color: #94a3b8 !important;
+  color: #9c968c !important;
 }
 
 html.dark-theme main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
 html.dark-theme main select,
 html.dark-theme main textarea {
-  background-color: #0f172a !important;
-  color: #f8fafc !important;
-  border-color: #334155 !important;
+  background-color: #181714 !important;
+  color: #f4f2ed !important;
+  border-color: #33302b !important;
 }
 
 html.dark-theme main input::placeholder,
 html.dark-theme main textarea::placeholder {
-  color: #64748b !important;
+  color: #78736a !important;
 }
 
 html.dark-theme main .hover\:bg-slate-50:hover,
@@ -164,5 +199,5 @@ html.dark-theme main .hover\:bg-sky-50:hover,
 html.dark-theme main .hover\:bg-red-50:hover,
 html.dark-theme main .hover\:bg-rose-100:hover,
 html.dark-theme main .hover\:bg-amber-100:hover {
-  background-color: #475569 !important;
+  background-color: #35322d !important;
 }

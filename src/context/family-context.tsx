@@ -373,13 +373,24 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         if (parsed.household) setHousehold(parsed.household);
         if (parsed.members) {
           const updatedMembers = (parsed.members as HouseholdMember[]).map((m) => {
+            let next = m;
             if (m.id === MEMBER_FRAU_ID && (m.display_name === 'Frau' || m.short_code === 'FR')) {
-              return { ...m, display_name: 'Jenni', short_code: 'JE' };
+              next = { ...next, display_name: 'Jenni', short_code: 'JE' };
             }
             if (m.id === MEMBER_TOCHTER_ID && (m.display_name === 'Tochter' || m.short_code === 'TO')) {
-              return { ...m, display_name: 'Chiara', short_code: 'CH' };
+              next = { ...next, display_name: 'Chiara', short_code: 'CH' };
             }
-            return m;
+            // Migrate old bright defaults to calm Stil C earth tones
+            if (m.id === MEMBER_SANDRO_ID && next.color_hex === '#74956C') {
+              next = { ...next, color_hex: '#5E7A61' };
+            }
+            if (m.id === MEMBER_FRAU_ID && next.color_hex === '#5CA6CE') {
+              next = { ...next, color_hex: '#4B7A94' };
+            }
+            if (m.id === MEMBER_TOCHTER_ID && next.color_hex === '#EAB308') {
+              next = { ...next, color_hex: '#C6923A' };
+            }
+            return next;
           });
           setMembers(updatedMembers);
         }

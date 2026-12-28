@@ -37,23 +37,23 @@ const PRIORITY_META: Record<
 > = {
   high: {
     label: 'Hoch / Dringend',
-    badgeBg: 'bg-rose-100 border-rose-200',
-    badgeText: 'text-rose-800',
+    badgeBg: 'bg-transparent border-rose-300/80',
+    badgeText: 'text-rose-700',
     headerAccent: 'text-rose-700',
     rank: 3,
   },
   normal: {
     label: 'Normal',
-    badgeBg: 'bg-[#5CA6CE]/15 border-[#5CA6CE]/30',
-    badgeText: 'text-[#2d7ba4]',
-    headerAccent: 'text-[#2d7ba4]',
+    badgeBg: 'bg-transparent border-slate-300',
+    badgeText: 'text-slate-600',
+    headerAccent: 'text-slate-600',
     rank: 2,
   },
   low: {
     label: 'Niedrig',
-    badgeBg: 'bg-slate-100 border-slate-200',
-    badgeText: 'text-slate-600',
-    headerAccent: 'text-slate-600',
+    badgeBg: 'bg-transparent border-slate-200',
+    badgeText: 'text-slate-500',
+    headerAccent: 'text-slate-500',
     rank: 1,
   },
 };
@@ -199,7 +199,7 @@ export default function TodosPage() {
         addTodo({
           title: title.trim(),
           notes: notes.trim() || null,
-          category_slug: categorySlug || null,
+          category_slug: null,
           priority: 'normal',
           scope: 'personal',
           assigned_member_id: activePersonalMemberId,
@@ -215,12 +215,15 @@ export default function TodosPage() {
       return;
     }
 
-    const effectiveRecurrence: TodoRecurrence | null =
-      activeView === 'recurring' ? recurrence || 'monthly' : recurrence || null;
-    const effectiveCategory: string | null =
-      categorySlug ? categorySlug : effectiveRecurrence ? 'household' : null;
+    const isRecurringTab = activeView === 'recurring';
+    const effectiveRecurrence: TodoRecurrence | null = isRecurringTab
+      ? recurrence || 'monthly'
+      : null;
+    const effectiveCategory: string | null = isRecurringTab
+      ? 'household'
+      : categorySlug || null;
     const effectiveDueDate: string | null =
-      dueDate || (effectiveRecurrence ? getTodayIso() : null);
+      dueDate || (isRecurringTab ? getTodayIso() : null);
 
     runWithKioskActor(() => {
       addTodo({
@@ -237,7 +240,7 @@ export default function TodosPage() {
       setTitle('');
       setNotes('');
       setShowNotesInput(false);
-      if (activeView === 'recurring') {
+      if (isRecurringTab) {
         setDueDate(getTodayIso());
       } else {
         setDueDate('');
@@ -273,6 +276,12 @@ export default function TodosPage() {
     const nextRecurrence: TodoRecurrence | null =
       editScope === 'personal' ? null : editRecurrence || null;
     const nextDueDate: string | null = editDueDate || (nextRecurrence ? getTodayIso() : null);
+    const nextCategory: string | null =
+      editScope === 'personal'
+        ? null
+        : nextRecurrence
+          ? 'household'
+          : editCategorySlug || null;
     const nextAssigned =
       editScope === 'personal' && editAssignedId === 'unassigned'
         ? activePersonalMemberId || assignableMembers[0]?.id || null
@@ -287,7 +296,7 @@ export default function TodosPage() {
       scope: editScope,
       assigned_member_id: nextAssigned,
       due_date: nextDueDate,
-      category_slug: editCategorySlug || null,
+      category_slug: nextCategory,
       recurrence_interval: nextRecurrence,
     });
     setEditingTodoId(null);
@@ -474,56 +483,70 @@ export default function TodosPage() {
     reorderPersonalTodos(nextIds);
   };
 
-  const renderEditForm = (todo: TodoItem) => (
-    <div
-      key={todo.id}
-      className="bg-white rounded-2xl p-4 shadow-sm border-2 border-[#5CA6CE] space-y-3"
-    >
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-        <input
-          type="text"
-          value={editTitle}
-          onChange={(e) => setEditTitle(e.target.value)}
-          className="md:col-span-5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-[#1E293B]"
-          placeholder="Titel"
-        />
-        <select
-          value={editScope}
-          onChange={(e) => setEditScope(e.target.value as TodoScope)}
-          className="md:col-span-3 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]"
-        >
-          <option value="family">🏠 Familie</option>
-          <option value="personal">👤 Persönlich</option>
-        </select>
-        <select
-          value={editCategorySlug}
-          onChange={(e) => setEditCategorySlug(e.target.value)}
-          className="md:col-span-4 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]"
-        >
-          <option value="">Keine Kategorie</option>
-          {todoCategories.map((c) => (
-            <option key={c.id} value={c.slug}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
+  const renderEditForm = (todo: TodoItem) => {
+    const isEditingRecurring = Boolean(editScope === 'family' && editRecurrence);
+    const showCategoryPicker = editScope === 'family' && !isEditingRecurring;
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-        {editScope === 'family' && (
-          <>
+    return (
+      <div
+        key={todo.id}
+        className="bg-white rounded-2xl p-4 shadow-sm border-2 border-[#5C5A52] space-y-3"
+      >
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+          <input
+            type="text"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            className={`${showCategoryPicker ? 'md:col-span-5' : 'md:col-span-8'} rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-[#1E293B]`}
+            placeholder="Titel"
+          />
+          <select
+            value={editScope}
+            onChange={(e) => {
+              const nextScope = e.target.value as TodoScope;
+              setEditScope(nextScope);
+              if (nextScope === 'personal') {
+                setEditCategorySlug('');
+                setEditRecurrence('');
+              }
+            }}
+            className="md:col-span-4 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]"
+          >
+            <option value="family">🏠 Familie</option>
+            <option value="personal">👤 Persönlich</option>
+          </select>
+          {showCategoryPicker && (
+            <select
+              value={editCategorySlug}
+              onChange={(e) => setEditCategorySlug(e.target.value)}
+              className="md:col-span-3 rounded-xl border border-[#5C5A52] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]"
+              title="Kategorie wählen"
+            >
+              <option value="">Kategorie wählen (keine)</option>
+              {todoCategories.map((c) => (
+                <option key={c.id} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+          {editScope === 'family' && isEditingRecurring && (
             <select
               value={editRecurrence}
-              onChange={(e) => setEditRecurrence(e.target.value as TodoRecurrence | '')}
+              onChange={(e) => setEditRecurrence(e.target.value as TodoRecurrence)}
               className="md:col-span-3 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]"
             >
-              <option value="">Einmalig</option>
               {RECURRENCE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   🔁 {opt.label}
                 </option>
               ))}
             </select>
+          )}
+          {editScope === 'family' && (
             <select
               value={editPriority}
               onChange={(e) => setEditPriority(e.target.value as TodoPriority)}
@@ -533,59 +556,59 @@ export default function TodosPage() {
               <option value="normal">⚡ Normal</option>
               <option value="low">🌱 Niedrig</option>
             </select>
-          </>
-        )}
-        <select
-          value={editAssignedId}
-          onChange={(e) => setEditAssignedId(e.target.value)}
-          className={`${
-            editScope === 'family' ? 'md:col-span-2' : 'md:col-span-4'
-          } rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]`}
-        >
-          {editScope === 'family' && <option value="unassigned">🤝 Offen</option>}
-          {assignableMembers.map((m) => (
-            <option key={m.id} value={m.id}>
-              👤 {m.display_name}
-            </option>
-          ))}
-        </select>
-        <input
-          type="date"
-          value={editDueDate}
-          onChange={(e) => setEditDueDate(e.target.value)}
-          className={`${
-            editScope === 'family' ? 'md:col-span-2' : 'md:col-span-4'
-          } rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]`}
-        />
-        <input
-          type="text"
-          value={editNotes}
-          onChange={(e) => setEditNotes(e.target.value)}
-          placeholder="Notiz..."
-          className={`${
-            editScope === 'family' ? 'md:col-span-3' : 'md:col-span-4'
-          } rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-[#1E293B]`}
-        />
-      </div>
+          )}
+          <select
+            value={editAssignedId}
+            onChange={(e) => setEditAssignedId(e.target.value)}
+            className={`${
+              editScope === 'family' ? 'md:col-span-2' : 'md:col-span-4'
+            } rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]`}
+          >
+            {editScope === 'family' && <option value="unassigned">🤝 Offen</option>}
+            {assignableMembers.map((m) => (
+              <option key={m.id} value={m.id}>
+                👤 {m.display_name}
+              </option>
+            ))}
+          </select>
+          <input
+            type="date"
+            value={editDueDate}
+            onChange={(e) => setEditDueDate(e.target.value)}
+            className={`${
+              editScope === 'family' ? 'md:col-span-2' : 'md:col-span-4'
+            } rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]`}
+          />
+          <input
+            type="text"
+            value={editNotes}
+            onChange={(e) => setEditNotes(e.target.value)}
+            placeholder="Notiz..."
+            className={`${
+              editScope === 'family' ? (isEditingRecurring ? 'md:col-span-3' : 'md:col-span-6') : 'md:col-span-4'
+            } rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-[#1E293B]`}
+          />
+        </div>
 
-      <div className="flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => setEditingTodoId(null)}
-          className="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"
-        >
-          <X className="h-3.5 w-3.5" /> Abbrechen
-        </button>
-        <button
-          type="button"
-          onClick={() => saveEditTodo(todo.id)}
-          className="px-3 py-1.5 rounded-lg bg-[#74956C] text-white text-xs font-bold flex items-center gap-1"
-        >
-          <Check className="h-3.5 w-3.5" /> Speichern
-        </button>
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setEditingTodoId(null)}
+            className="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"
+          >
+            <X className="h-3.5 w-3.5" /> Abbrechen
+          </button>
+          <button
+            type="button"
+            onClick={() => saveEditTodo(todo.id)}
+            className="px-3 py-1.5 rounded-lg bg-[#5C5A52] text-white text-xs font-bold flex items-center gap-1"
+          >
+            <Check className="h-3.5 w-3.5" /> Speichern
+          </button>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="space-y-3.5">
@@ -770,28 +793,27 @@ export default function TodosPage() {
           </button>
         </div>
 
-        {/* Metadata Controls Row */}
+        {/* Metadata Controls Row (clean & context-aware per tab) */}
         <div className="flex flex-wrap items-center gap-1.5">
+          {/* Periodicity ONLY in Recurring tab */}
+          {activeView === 'recurring' && (
+            <select
+              value={recurrence || 'monthly'}
+              onChange={(e) => handleRecurrenceChange(e.target.value as TodoRecurrence)}
+              className="rounded-lg border border-slate-300 bg-[#F4F7F5] px-2 py-1 text-xs font-bold text-[#1E293B]"
+              title="Periodizität"
+            >
+              {RECURRENCE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  🔁 {opt.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {/* Priority & Assignee in Family and Recurring tabs */}
           {!isPersonalView && (
             <>
-              <select
-                value={activeView === 'recurring' ? recurrence || 'monthly' : recurrence}
-                onChange={(e) => handleRecurrenceChange(e.target.value as TodoRecurrence | '')}
-                className={`rounded-lg border px-2 py-1 text-xs font-bold ${
-                  recurrence || activeView === 'recurring'
-                    ? 'border-[#74956C] bg-[#74956C]/10 text-[#3b5236]'
-                    : 'border-slate-200 bg-[#F4F7F5] text-slate-700'
-                }`}
-                title="Periodizität"
-              >
-                {activeView === 'family' && <option value="">Einmalig</option>}
-                {RECURRENCE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    🔁 {opt.label}
-                  </option>
-                ))}
-              </select>
-
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as TodoPriority)}
@@ -819,19 +841,22 @@ export default function TodosPage() {
             </>
           )}
 
-          <select
-            value={categorySlug}
-            onChange={(e) => setCategorySlug(e.target.value)}
-            className="rounded-lg border border-slate-200 px-2 py-1 text-xs bg-[#F4F7F5] text-[#1E293B] font-semibold"
-            title="Kategorie"
-          >
-            <option value="">Keine Kategorie</option>
-            {todoCategories.map((cat) => (
-              <option key={cat.id} value={cat.slug}>
-                {cat.name}
-              </option>
-            ))}
-          </select>
+          {/* Category picker ONLY in Family tab (Recurring is always Haushalt; Personal has no category) */}
+          {activeView === 'family' && (
+            <select
+              value={categorySlug}
+              onChange={(e) => setCategorySlug(e.target.value)}
+              className="rounded-lg border border-slate-200 px-2 py-1 text-xs bg-[#F4F7F5] text-[#1E293B] font-semibold"
+              title="Kategorie"
+            >
+              <option value="">Keine Kategorie</option>
+              {todoCategories.map((cat) => (
+                <option key={cat.id} value={cat.slug}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          )}
 
           <input
             type="date"
@@ -846,7 +871,7 @@ export default function TodosPage() {
             onClick={() => setShowNotesInput((prev) => !prev)}
             className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold border transition-colors ${
               showNotesInput || notes
-                ? 'bg-[#5CA6CE]/15 border-[#5CA6CE]/40 text-[#2d7ba4]'
+                ? 'bg-[#5C5A52]/10 border-[#5C5A52]/40 text-[#242320]'
                 : 'bg-[#F4F7F5] border-slate-200 text-slate-600 hover:text-slate-900'
             }`}
           >

@@ -235,64 +235,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div
       className={`min-h-screen flex flex-col relative overflow-x-hidden transition-colors duration-300 ${
         isDark
-          ? 'bg-gradient-to-br from-[#070B14] via-[#0B1120] to-[#111C2D] text-[#F8FAFC]'
-          : 'bg-gradient-to-br from-[#DCE8DF] via-[#EBF2EE] to-[#D6E7F2] text-[#1E293B]'
+          ? 'bg-[#151412] text-[#F4F2ED]'
+          : 'bg-[#F3F2EF] text-[#242320]'
       }`}
     >
-      {/* Subtle Ambient Android Wallpaper Blobs */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
-        <div
-          className={`absolute -top-28 -left-28 w-96 h-96 rounded-full blur-3xl ${
-            isDark ? 'bg-[#74956C]/10' : 'bg-[#74956C]/15'
-          }`}
-        />
-        <div
-          className={`absolute top-1/3 -right-28 w-96 h-96 rounded-full blur-3xl ${
-            isDark ? 'bg-[#5CA6CE]/10' : 'bg-[#5CA6CE]/15'
-          }`}
-        />
-        <div
-          className={`absolute -bottom-24 left-1/4 w-80 h-80 rounded-full blur-3xl ${
-            isDark ? 'bg-indigo-500/10' : 'bg-amber-200/20'
-          }`}
-        />
-      </div>
-
-      {/* Android Launcher Top Status & Profile Bar */}
+      {/* Top Status & Profile Bar (Calm Stil C: Warmgrau & Taupe) */}
       <header
         className={`sticky top-0 z-40 backdrop-blur-xl border-b shadow-2xs transition-colors duration-300 ${
           isDark
-            ? 'bg-[#0F172A]/85 border-slate-800'
-            : 'bg-white/75 border-white/60'
+            ? 'bg-[#1F1E1B]/90 border-[#33302B]'
+            : 'bg-white/85 border-[#E5E2DC]'
         }`}
       >
         <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
-          {/* Left: Home Launcher Brand OR Back-to-Home-Screen Pill */}
+          {/* Left: Brand OR Back-to-Home Pill */}
           <div className="flex items-center gap-2">
             {!isHomeScreen ? (
               <Link
                 href="/"
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#74956C] hover:bg-[#618059] text-white text-xs font-extrabold shadow-xs transition-all active:scale-95"
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs font-extrabold shadow-xs transition-all active:scale-95 ${
+                  isDark
+                    ? 'bg-[#C4B9A5] hover:bg-[#d2c8b6] text-[#151412]'
+                    : 'bg-[#5C5A52] hover:bg-[#494740] text-white'
+                }`}
               >
                 <ArrowLeft className="h-4 w-4" />
-                <span>Home Screen</span>
+                <span>Home</span>
               </Link>
             ) : (
               <Link href="/" className="flex items-center gap-2.5 group">
-                <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-2xl bg-gradient-to-br from-[#74956C] to-[#5CA6CE] flex items-center justify-center shadow-sm text-white transition-transform group-hover:scale-105">
+                <div
+                  className={`h-9 w-9 sm:h-10 sm:w-10 rounded-2xl flex items-center justify-center shadow-2xs transition-transform group-hover:scale-105 ${
+                    isDark
+                      ? 'bg-[#C4B9A5] text-[#151412]'
+                      : 'bg-[#5C5A52] text-white'
+                  }`}
+                >
                   <Home className="h-5 w-5" />
                 </div>
                 <div>
                   <span
                     className={`font-extrabold tracking-tight text-sm sm:text-base block leading-tight ${
-                      isDark ? 'text-slate-100' : 'text-[#1E293B]'
+                      isDark ? 'text-[#F4F2ED]' : 'text-[#242320]'
                     }`}
                   >
                     Family Hub
                   </span>
                   <span
                     className={`text-[11px] font-semibold hidden sm:block ${
-                      isDark ? 'text-slate-400' : 'text-slate-500'
+                      isDark ? 'text-[#A09B91]' : 'text-[#6F6C65]'
                     }`}
                   >
                     {household.weather_location_name}
@@ -302,18 +293,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          {/* Right Side: 1-Tap Family Profile Switcher + Theme + iPad Kiosk Mode Toggle */}
+          {/* Right Side: Profile Switcher + Theme + iPad Kiosk Mode Toggle */}
           <div className="flex items-center gap-2">
             <div
               className={`flex items-center p-1 rounded-2xl border shadow-2xs ${
                 isDark
-                  ? 'bg-[#1E293B]/90 border-slate-700'
-                  : 'bg-white/80 border-slate-200/80'
+                  ? 'bg-[#181714] border-[#33302B]'
+                  : 'bg-[#F7F6F3] border-[#E5E2DC]'
               }`}
             >
               <span
                 className={`hidden md:inline text-[11px] font-bold px-2 ${
-                  isDark ? 'text-slate-400' : 'text-slate-500'
+                  isDark ? 'text-[#A09B91]' : 'text-[#6F6C65]'
                 }`}
               >
                 Profil:
@@ -328,11 +319,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition-all ${
                       isSelected
                         ? isDark
-                          ? 'bg-[#5CA6CE] text-white shadow-2xs'
-                          : 'bg-[#1E293B] text-white shadow-2xs'
+                          ? 'bg-[#2C2A25] text-[#F4F2ED] shadow-2xs'
+                          : 'bg-[#5C5A52] text-white shadow-2xs'
                         : isDark
-                          ? 'text-slate-300 hover:text-white hover:bg-slate-700/70'
-                          : 'text-slate-600 hover:text-[#1E293B] hover:bg-slate-100/80'
+                          ? 'text-[#A09B91] hover:text-[#F4F2ED] hover:bg-[#24221E]'
+                          : 'text-[#6F6C65] hover:text-[#242320] hover:bg-white/70'
                     }`}
                     title={`Profil wechseln auf ${member.display_name}`}
                   >
@@ -353,8 +344,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={cycleThemeMode}
               className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-2xl text-xs font-bold border transition-all shadow-2xs ${
                 isDark
-                  ? 'bg-[#1E293B] border-slate-700 text-amber-300 hover:bg-slate-800'
-                  : 'bg-white/85 border-slate-200/80 text-slate-700 hover:bg-white'
+                  ? 'bg-[#181714] border-[#33302B] text-[#C4B9A5] hover:bg-[#24221E]'
+                  : 'bg-[#F7F6F3] border-[#E5E2DC] text-[#5C5A52] hover:bg-white'
               }`}
               title="Darstellung wechseln: Auto (19:00–07:00 Dunkel) → Dunkel → Hell"
             >
@@ -379,18 +370,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setIsKioskMode(!isKioskMode)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition-all ${
                 isKioskMode
-                  ? 'bg-[#5CA6CE] border-[#5CA6CE] text-white shadow-xs'
+                  ? isDark
+                    ? 'bg-[#C4B9A5] border-[#C4B9A5] text-[#151412] shadow-xs'
+                    : 'bg-[#5C5A52] border-[#5C5A52] text-white shadow-xs'
                   : isDark
-                    ? 'bg-[#1E293B] border-slate-700 text-slate-200 hover:bg-slate-800'
-                    : 'bg-white/85 border-slate-200/80 text-slate-700 hover:bg-white'
+                    ? 'bg-[#181714] border-[#33302B] text-[#D6D1C7] hover:bg-[#24221E]'
+                    : 'bg-[#F7F6F3] border-[#E5E2DC] text-[#5C5A52] hover:bg-white'
               }`}
-              title="Schaltet den iPad-Modus inkl. Always-On Wake Lock (Bildschirm wach halten) ein oder aus"
+              title="Schaltet den iPad-Modus inkl. Always-On Wake Lock ein oder aus"
             >
               <Tablet className="h-4 w-4" />
               {isKioskMode && (
                 <span
                   className={`h-2 w-2 rounded-full ${
-                    wakeLockActive ? 'bg-emerald-300 animate-pulse' : 'bg-white/80'
+                    wakeLockActive ? 'bg-[#5E7A61] animate-pulse' : 'bg-current opacity-70'
                   }`}
                 />
               )}
@@ -404,8 +397,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={handleLockApp}
               className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-2xl text-xs font-bold border transition-all shadow-2xs ${
                 isDark
-                  ? 'bg-[#1E293B] border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800'
-                  : 'bg-white/85 border-slate-200/80 text-slate-500 hover:text-slate-800 hover:bg-white'
+                  ? 'bg-[#181714] border-[#33302B] text-[#A09B91] hover:text-[#F4F2ED] hover:bg-[#24221E]'
+                  : 'bg-[#F7F6F3] border-[#E5E2DC] text-[#6F6C65] hover:text-[#242320] hover:bg-white'
               }`}
               title="App sperren"
             >
@@ -477,14 +470,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Floating Android Launcher Dock (Works on Pixel Phone, iPad & Desktop) */}
+      {/* Floating Uniform Calm Dock (Stil C: neutral icons, single accent for active tab) */}
       <div className="fixed bottom-3 sm:bottom-4 inset-x-0 z-40 px-2.5 sm:px-6 pointer-events-none flex justify-center">
         <nav
-          aria-label="Android App Dock"
-          className={`pointer-events-auto backdrop-blur-2xl border shadow-xl rounded-[28px] px-2 sm:px-4 py-2 flex items-center justify-between gap-1 sm:gap-2.5 max-w-xl w-full transition-colors duration-300 ${
+          aria-label="App Navigation"
+          className={`pointer-events-auto backdrop-blur-2xl border shadow-lg rounded-[26px] px-2 sm:px-4 py-2 flex items-center justify-between gap-1 sm:gap-2.5 max-w-xl w-full transition-colors duration-300 ${
             isDark
-              ? 'bg-[#0F172A]/90 border-slate-700/80'
-              : 'bg-white/85 border-white/90'
+              ? 'bg-[#1F1E1B]/95 border-[#33302B]'
+              : 'bg-white/95 border-[#E5E2DC]'
           }`}
         >
           {DOCK_ITEMS.map((item) => {
@@ -500,19 +493,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="group relative flex flex-col items-center justify-center flex-1 py-0.5 select-none"
               >
                 <div
-                  className={`relative h-10 w-10 sm:h-11 sm:w-11 rounded-[16px] flex items-center justify-center transition-all duration-200 ${
+                  className={`relative h-10 w-10 sm:h-11 sm:w-11 rounded-[15px] flex items-center justify-center transition-all duration-200 ${
                     isActive
-                      ? `bg-gradient-to-br ${item.gradient} text-white shadow-md scale-105`
+                      ? isDark
+                        ? 'bg-[#C4B9A5] text-[#151412] shadow-sm'
+                        : 'bg-[#5C5A52] text-white shadow-sm'
                       : isDark
-                        ? 'bg-slate-800/90 text-slate-300 group-hover:bg-slate-700 group-hover:shadow-xs group-hover:scale-105'
-                        : 'bg-slate-100/90 text-slate-600 group-hover:bg-white group-hover:shadow-xs group-hover:scale-105'
+                        ? 'bg-[#2A2824] text-[#A09B91] group-hover:bg-[#35322D] group-hover:text-[#F4F2ED]'
+                        : 'bg-[#F3F2EF] text-[#6F6C65] group-hover:bg-[#E7E4DD] group-hover:text-[#242320]'
                   }`}
                 >
                   <Icon className="h-5 w-5" />
                   {badge > 0 && (
                     <span
-                      className={`absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs ring-2 ${
-                        isDark ? 'ring-[#0F172A]' : 'ring-white'
+                      className={`absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 rounded-full text-[10px] font-extrabold flex items-center justify-center shadow-xs ring-2 ${
+                        isDark
+                          ? 'bg-[#B06A50] text-white ring-[#1F1E1B]'
+                          : 'bg-[#B06A50] text-white ring-white'
                       }`}
                     >
                       {badge}
@@ -523,17 +520,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className={`mt-1 text-[10px] tracking-tight truncate max-w-[54px] ${
                     isActive
                       ? isDark
-                        ? 'font-extrabold text-slate-100'
-                        : 'font-extrabold text-[#1E293B]'
+                        ? 'font-extrabold text-[#F4F2ED]'
+                        : 'font-extrabold text-[#242320]'
                       : isDark
-                        ? 'font-semibold text-slate-400'
-                        : 'font-semibold text-slate-500'
+                        ? 'font-semibold text-[#8B867D]'
+                        : 'font-semibold text-[#6F6C65]'
                   }`}
                 >
                   {item.label}
                 </span>
                 {isActive && (
-                  <span className="mt-0.5 h-1 w-4 rounded-full bg-[#74956C]" />
+                  <span
+                    className={`mt-0.5 h-1 w-4 rounded-full ${
+                      isDark ? 'bg-[#C4B9A5]' : 'bg-[#5C5A52]'
+                    }`}
+                  />
                 )}
               </Link>
             );
