@@ -64,6 +64,7 @@ export default function TodosPage() {
     members,
     todoCategories,
     addTodoCategory,
+    deleteTodoCategory,
     todos,
     addTodo,
     updateTodo,
@@ -583,9 +584,82 @@ export default function TodosPage() {
         )}
       </form>
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3.5 py-2 rounded-2xl shadow-xs border border-slate-200/90">
+      {/* Filter Bar: Prominent Assignee Filter Pills + Category Filter Pills */}
+      <div className="bg-white px-3.5 py-2.5 rounded-2xl shadow-xs border border-slate-200/90 space-y-2">
+        {/* Row 1: Filter by Assigned Person (1-Tap Pills) */}
         <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">
+            Zuweisung:
+          </span>
+          <button
+            type="button"
+            onClick={() => setFilterAssignee('all')}
+            className={`px-2.5 py-1 rounded-xl text-xs font-extrabold transition-colors ${
+              filterAssignee === 'all'
+                ? 'bg-[#1E293B] text-white shadow-2xs'
+                : 'bg-[#F4F7F5] text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Alle ({openTodos.filter((t) => (activeView === 'recurring' ? Boolean(t.recurrence_interval) : true)).length})
+          </button>
+          {assignableMembers.map((m) => {
+            const isSelected = filterAssignee === m.id;
+            const count = openTodos.filter(
+              (t) =>
+                (activeView === 'recurring' ? Boolean(t.recurrence_interval) : true) &&
+                t.assigned_member_id === m.id
+            ).length;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setFilterAssignee(m.id)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-extrabold transition-colors ${
+                  isSelected
+                    ? 'text-white shadow-2xs'
+                    : 'bg-[#F4F7F5] text-slate-700 hover:bg-slate-200/70'
+                }`}
+                style={isSelected ? { backgroundColor: m.color_hex } : undefined}
+              >
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: isSelected ? '#FFFFFF' : m.color_hex }}
+                />
+                <span>
+                  {m.display_name} ({count})
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setFilterAssignee('unassigned')}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold transition-colors ${
+              filterAssignee === 'unassigned'
+                ? 'bg-amber-600 text-white shadow-2xs'
+                : 'bg-[#F4F7F5] text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Hand className="h-3 w-3" />
+            <span>
+              Offen (
+              {
+                openTodos.filter(
+                  (t) =>
+                    (activeView === 'recurring' ? Boolean(t.recurrence_interval) : true) &&
+                    t.assigned_member_id === null
+                ).length
+              }
+              )
+            </span>
+          </button>
+        </div>
+
+        {/* Row 2: Filter by Category */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-100">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">
+            Kategorie:
+          </span>
           <button
             type="button"
             onClick={() => setFilterCategory('all')}
@@ -593,7 +667,7 @@ export default function TodosPage() {
               filterCategory === 'all' ? 'bg-[#1E293B] text-white' : 'bg-[#F4F7F5] text-slate-600'
             }`}
           >
-            Alle Kategorien
+            Alle
           </button>
           <button
             type="button"
@@ -605,42 +679,42 @@ export default function TodosPage() {
             Ohne Kategorie
           </button>
           {todoCategories.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setFilterCategory(cat.slug)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
-                filterCategory === cat.slug
-                  ? 'text-white shadow-2xs'
-                  : 'bg-[#F4F7F5] text-slate-700'
-              }`}
-              style={filterCategory === cat.slug ? { backgroundColor: cat.color_hex } : undefined}
-            >
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{
-                  backgroundColor: filterCategory === cat.slug ? '#FFFFFF' : cat.color_hex,
-                }}
-              />
-              {cat.name}
-            </button>
+            <div key={cat.id} className="inline-flex items-center">
+              <button
+                type="button"
+                onClick={() => setFilterCategory(cat.slug)}
+                className={`px-2.5 py-1 text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                  cat.is_default ? 'rounded-lg' : 'rounded-l-lg'
+                } ${
+                  filterCategory === cat.slug
+                    ? 'text-white shadow-2xs'
+                    : 'bg-[#F4F7F5] text-slate-700'
+                }`}
+                style={filterCategory === cat.slug ? { backgroundColor: cat.color_hex } : undefined}
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{
+                    backgroundColor: filterCategory === cat.slug ? '#FFFFFF' : cat.color_hex,
+                  }}
+                />
+                {cat.name}
+              </button>
+              {!cat.is_default && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (filterCategory === cat.slug) setFilterCategory('all');
+                    deleteTodoCategory(cat.id);
+                  }}
+                  className="px-1.5 py-1 rounded-r-lg bg-[#F4F7F5] hover:bg-rose-100 text-slate-400 hover:text-rose-600 border-l border-slate-200 transition-colors"
+                  title={`Eigene Kategorie „${cat.name}“ entfernen`}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
           ))}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <select
-            value={filterAssignee}
-            onChange={(e) => setFilterAssignee(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-[#F4F7F5] px-2.5 py-1 text-xs font-bold text-slate-700"
-          >
-            <option value="all">Alle Personen</option>
-            <option value="unassigned">🤝 Offen für alle</option>
-            {assignableMembers.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.display_name}
-              </option>
-            ))}
-          </select>
         </div>
       </div>
 

@@ -138,6 +138,7 @@ interface FamilyContextValue {
   // Family ToDos & Categories
   todoCategories: TodoCategory[];
   addTodoCategory: (name: string, colorHex?: string) => TodoCategory;
+  deleteTodoCategory: (id: string) => void;
   todos: TodoItem[];
   addTodo: (input: AddTodoInput) => TodoItem;
   updateTodo: (
@@ -390,8 +391,22 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           );
         }
         if (parsed.householdNeeds) setHouseholdNeeds(parsed.householdNeeds);
-        if (parsed.todoCategories) setTodoCategories(parsed.todoCategories);
-        if (parsed.todos) setTodos(parsed.todos);
+        if (parsed.todoCategories) {
+          const cleanedCats = (parsed.todoCategories as TodoCategory[]).filter(
+            (c) =>
+              c.slug.toLowerCase() !== 'sandro' &&
+              c.name.trim().toLowerCase() !== 'sandro'
+          );
+          setTodoCategories(cleanedCats);
+        }
+        if (parsed.todos) {
+          const cleanedTodos = (parsed.todos as TodoItem[]).map((t) =>
+            t.category_slug?.toLowerCase() === 'sandro'
+              ? { ...t, category_slug: null }
+              : t
+          );
+          setTodos(cleanedTodos);
+        }
         if (parsed.leisureIdeas) setLeisureIdeas(parsed.leisureIdeas);
         if (parsed.googleSyncConfig) setGoogleSyncConfig(parsed.googleSyncConfig);
       }
@@ -919,6 +934,32 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       return newCat;
     },
     [household.id, todoCategories]
+  );
+
+  const deleteTodoCategory = useCallback(
+    (id: string) => {
+      const target = todoCategories.find((c) => c.id === id);
+      if (!target) return;
+      setTodoCategories((prev) => prev.filter((c) => c.id !== id));
+      setTodos((prev) =>
+        prev.map((t) =>
+          t.category_slug === target.slug ? { ...t, category_slug: null } : t
+        )
+      );
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          safeDb(
+            supabase
+              .from('todos')
+              .update({ category_slug: null })
+              .eq('category_slug', target.slug),
+            'clear deleted category from todos'
+          );
+        }
+      }
+    },
+    [isLiveSupabase, todoCategories]
   );
 
   const addTodo = useCallback(
@@ -1563,6 +1604,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         syncWithGoogleCalendar,
         todoCategories,
         addTodoCategory,
+        deleteTodoCategory,
         todos,
         addTodo,
         updateTodo,

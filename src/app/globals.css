@@ -42,6 +42,7 @@ html.dark-theme main [class*="bg-white/"] {
 }
 
 html.dark-theme main .bg-\[\#F4F7F5\],
+html.dark-theme main [class*="bg-[#F4F7F5]"],
 html.dark-theme main .bg-slate-50,
 html.dark-theme main [class*="bg-slate-50/"],
 html.dark-theme main .bg-slate-100,
@@ -68,6 +69,15 @@ html.dark-theme main .text-slate-800 {
 html.dark-theme main .text-slate-700,
 html.dark-theme main .text-slate-600 {
   color: #cbd5e1 !important;
+}
+
+html.dark-theme main .text-\[\#3b5236\],
+html.dark-theme main .text-\[\#4d6847\] {
+  color: #a3c99a !important;
+}
+
+html.dark-theme main .text-\[\#2d7ba4\] {
+  color: #7cc4ea !important;
 }
 
 html.dark-theme main .text-slate-500,
