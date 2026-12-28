@@ -95,14 +95,6 @@ export const INITIAL_STORE_CATEGORIES: StoreCategory[] = [
 
 export const INITIAL_TODO_CATEGORIES: TodoCategory[] = [
   {
-    id: 'tcat-kita',
-    household_id: DEFAULT_HOUSEHOLD_ID,
-    slug: 'kita',
-    name: 'Kita',
-    color_hex: '#EAB308',
-    is_default: true,
-  },
-  {
     id: 'tcat-household',
     household_id: DEFAULT_HOUSEHOLD_ID,
     slug: 'household',
@@ -111,10 +103,18 @@ export const INITIAL_TODO_CATEGORIES: TodoCategory[] = [
     is_default: true,
   },
   {
-    id: 'tcat-family',
+    id: 'tcat-child',
     household_id: DEFAULT_HOUSEHOLD_ID,
-    slug: 'family',
-    name: 'Familie',
+    slug: 'child',
+    name: 'Kind',
+    color_hex: '#EAB308',
+    is_default: true,
+  },
+  {
+    id: 'tcat-admin',
+    household_id: DEFAULT_HOUSEHOLD_ID,
+    slug: 'admin_finance',
+    name: 'Admin & Finanzen',
     color_hex: '#5CA6CE',
     is_default: true,
   },

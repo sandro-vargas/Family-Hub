@@ -11,6 +11,7 @@ export type EventCategory =
   | 'other';
 export type NeedPriority = 'low' | 'normal' | 'high';
 export type TodoPriority = 'low' | 'normal' | 'high';
+export type TodoScope = 'family' | 'personal';
 export type TodoRecurrence =
   | 'weekly'
   | 'biweekly'
@@ -193,6 +194,7 @@ export interface TodoItem {
   notes?: string | null;
   category_slug: string | null;
   priority: TodoPriority;
+  scope?: TodoScope;
   assigned_member_id?: string | null; // null = Offen für alle (jeder kann übernehmen)
   due_date?: string | null;           // YYYY-MM-DD
   recurrence_interval?: TodoRecurrence | null;

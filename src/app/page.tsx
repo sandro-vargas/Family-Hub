@@ -194,6 +194,7 @@ export default function HomeDashboardPage() {
     return todos
       .filter((t) => {
         if (t.is_completed) return false;
+        if (t.scope === 'personal') return false;
         const isImportantRecurring =
           Boolean(t.recurrence_interval) &&
           (t.priority === 'high' || Boolean(t.due_date && t.due_date <= in3DaysIso));

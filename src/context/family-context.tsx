@@ -18,6 +18,7 @@ import {
   TodoCategory,
   TodoItem,
   TodoRecurrence,
+  TodoScope,
   LeisureActivity,
   LeisureIdea,
   LeisureAudience,
@@ -57,6 +58,7 @@ export interface AddTodoInput {
   notes?: string | null;
   category_slug?: string | null;
   priority: TodoPriority;
+  scope?: TodoScope;
   assigned_member_id?: string | null;
   due_date?: string | null;
   recurrence_interval?: TodoRecurrence | null;
@@ -150,6 +152,7 @@ interface FamilyContextValue {
         | 'notes'
         | 'category_slug'
         | 'priority'
+        | 'scope'
         | 'assigned_member_id'
         | 'due_date'
         | 'recurrence_interval'
@@ -161,6 +164,7 @@ interface FamilyContextValue {
   completeTodoAndRemove: (id: string) => { previousTodo: TodoItem; nextDueDate: string | null } | null;
   restoreTodo: (todo: TodoItem) => void;
   reorderTodosWithinPriority: (priority: TodoPriority, orderedIds: string[]) => void;
+  reorderPersonalTodos: (orderedIds: string[]) => void;
   claimTodo: (id: string, memberId: string | null) => void;
   deleteTodo: (id: string) => void;
 
@@ -392,19 +396,23 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         }
         if (parsed.householdNeeds) setHouseholdNeeds(parsed.householdNeeds);
         if (parsed.todoCategories) {
-          const cleanedCats = (parsed.todoCategories as TodoCategory[]).filter(
+          const customCats = (parsed.todoCategories as TodoCategory[]).filter(
             (c) =>
-              c.slug.toLowerCase() !== 'sandro' &&
+              !c.is_default &&
+              !['sandro', 'kita', 'family', 'household', 'child', 'admin_finance'].includes(
+                c.slug.toLowerCase()
+              ) &&
               c.name.trim().toLowerCase() !== 'sandro'
           );
-          setTodoCategories(cleanedCats);
+          setTodoCategories([...INITIAL_TODO_CATEGORIES, ...customCats]);
         }
         if (parsed.todos) {
-          const cleanedTodos = (parsed.todos as TodoItem[]).map((t) =>
-            t.category_slug?.toLowerCase() === 'sandro'
-              ? { ...t, category_slug: null }
-              : t
-          );
+          const cleanedTodos = (parsed.todos as TodoItem[]).map((t) => {
+            const slug = t.category_slug?.toLowerCase();
+            if (slug === 'kita') return { ...t, category_slug: 'child' };
+            if (slug === 'sandro' || slug === 'family') return { ...t, category_slug: null };
+            return t;
+          });
           setTodos(cleanedTodos);
         }
         if (parsed.leisureIdeas) setLeisureIdeas(parsed.leisureIdeas);
@@ -977,6 +985,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         notes: input.notes?.trim() || null,
         category_slug: input.category_slug === undefined ? null : input.category_slug,
         priority: input.priority || 'normal',
+        scope: input.scope || 'family',
         assigned_member_id: input.assigned_member_id || null,
         due_date: input.due_date || null,
         recurrence_interval: input.recurrence_interval || null,
@@ -1150,6 +1159,35 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     [isLiveSupabase]
   );
 
+  const reorderPersonalTodos = useCallback(
+    (orderedIds: string[]) => {
+      const orderMap = new Map<string, number>();
+      orderedIds.forEach((id, idx) => orderMap.set(id, (idx + 1) * 10));
+
+      setTodos((prev) =>
+        prev.map((t) =>
+          orderMap.has(t.id) ? { ...t, sort_order: orderMap.get(t.id)! } : t
+        )
+      );
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          orderedIds.forEach((id, idx) => {
+            safeDb(
+              supabase
+                .from('todos')
+                .update({ sort_order: (idx + 1) * 10 })
+                .eq('id', id),
+              'reorder personal todo'
+            );
+          });
+        }
+      }
+    },
+    [isLiveSupabase]
+  );
+
   const claimTodo = useCallback(
     (id: string, memberId: string | null) => {
       setTodos((prev) =>
@@ -1177,6 +1215,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         notes?: string | null;
         category_slug?: string | null;
         priority?: TodoPriority;
+        scope?: TodoScope;
         assigned_member_id?: string | null;
         due_date?: string | null;
         recurrence_interval?: TodoRecurrence | null;
@@ -1191,6 +1230,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         ...(updates.notes !== undefined ? { notes: updates.notes?.trim() || null } : {}),
         ...(updates.category_slug !== undefined ? { category_slug: updates.category_slug } : {}),
         ...(updates.priority !== undefined ? { priority: updates.priority } : {}),
+        ...(updates.scope !== undefined ? { scope: updates.scope } : {}),
         ...(updates.assigned_member_id !== undefined
           ? { assigned_member_id: updates.assigned_member_id }
           : {}),
@@ -1612,6 +1652,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         completeTodoAndRemove,
         restoreTodo,
         reorderTodosWithinPriority,
+        reorderPersonalTodos,
         claimTodo,
         deleteTodo,
         leisureActivities,
