@@ -293,14 +293,23 @@ export default function TodosPage() {
     setEditingTodoId(null);
   };
 
+  const todayIso = getTodayIso();
   const openTodos = useMemo(() => todos.filter((t) => !t.is_completed), [todos]);
-  const familyTodos = useMemo(
+  const allFamilyScopeTodos = useMemo(
     () => openTodos.filter((t) => t.scope !== 'personal'),
     [openTodos]
   );
+  // In the Family list, recurring ToDos only appear once they are due (due_date <= today)
+  const familyTodos = useMemo(
+    () =>
+      allFamilyScopeTodos.filter(
+        (t) => !t.recurrence_interval || !t.due_date || t.due_date <= todayIso
+      ),
+    [allFamilyScopeTodos, todayIso]
+  );
   const recurringTodos = useMemo(
-    () => familyTodos.filter((t) => Boolean(t.recurrence_interval)),
-    [familyTodos]
+    () => allFamilyScopeTodos.filter((t) => Boolean(t.recurrence_interval)),
+    [allFamilyScopeTodos]
   );
 
   // Personal list for selected person (flat list, order = priority)
@@ -371,6 +380,22 @@ export default function TodosPage() {
     return PRIORITY_ORDER.map((prio) => ({
       priority: prio,
       items: sortWithinPriority(filteredFamilyTodos.filter((t) => t.priority === prio)),
+    }));
+  }, [filteredFamilyTodos]);
+
+  // Recurring overview: grouped strictly by periodicity (weekly -> yearly) & sorted by next due date
+  const groupedByRecurrence = useMemo(() => {
+    return RECURRENCE_OPTIONS.map((opt) => ({
+      interval: opt.value,
+      label: opt.label,
+      items: [...filteredFamilyTodos]
+        .filter((t) => t.recurrence_interval === opt.value)
+        .sort((a, b) => {
+          if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date);
+          if (a.due_date) return -1;
+          if (b.due_date) return 1;
+          return a.title.localeCompare(b.title);
+        }),
     }));
   }, [filteredFamilyTodos]);
 
@@ -448,8 +473,6 @@ export default function TodosPage() {
     nextIds[targetIdx] = temp;
     reorderPersonalTodos(nextIds);
   };
-
-  const todayIso = getTodayIso();
 
   const renderEditForm = (todo: TodoItem) => (
     <div
@@ -1240,7 +1263,7 @@ export default function TodosPage() {
             </div>
           </div>
 
-          {/* Open Family / Recurring ToDos grouped by Priority */}
+          {/* Open Family (by Priority) OR Recurring ToDos (by Periodicity: weekly -> yearly) */}
           {filteredFamilyTodos.length === 0 ? (
             <div className="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300">
               <CheckSquare className="h-9 w-9 text-[#74956C] mx-auto mb-2" />
@@ -1249,6 +1272,124 @@ export default function TodosPage() {
                   ? 'Noch keine regelmässigen ToDos angelegt.'
                   : 'Keine offenen Aufgaben in dieser Auswahl!'}
               </p>
+            </div>
+          ) : activeView === 'recurring' ? (
+            <div className="space-y-4">
+              {groupedByRecurrence.map(({ interval, label, items }) => {
+                if (items.length === 0) return null;
+                return (
+                  <div key={interval} className="space-y-2">
+                    <div className="flex items-center justify-between px-1">
+                      <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#3b5236] flex items-center gap-1.5">
+                        <Repeat className="h-3.5 w-3.5 text-[#74956C]" />
+                        {label} ({items.length})
+                      </h2>
+                    </div>
+
+                    <div className="space-y-2">
+                      {items.map((todo) => {
+                        if (editingTodoId === todo.id) return renderEditForm(todo);
+
+                        const cat = todo.category_slug
+                          ? todoCategories.find((c) => c.slug === todo.category_slug)
+                          : null;
+                        const assignedMember = todo.assigned_member_id
+                          ? assignableMembers.find((m) => m.id === todo.assigned_member_id)
+                          : null;
+                        const isOverdue = Boolean(todo.due_date && todo.due_date < todayIso);
+                        const isDueToday = Boolean(todo.due_date && todo.due_date === todayIso);
+
+                        return (
+                          <div
+                            key={todo.id}
+                            className="bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => handleCompleteTodo(todo)}
+                                className="mt-0.5 h-5 w-5 rounded-lg border-2 border-[#74956C] bg-white hover:bg-[#74956C]/15 flex items-center justify-center shrink-0 transition-colors"
+                                title={`Als erledigt abhaken (nächste Fälligkeit: ${label})`}
+                              />
+
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {cat && (
+                                    <span
+                                      className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
+                                      style={{ backgroundColor: cat.color_hex }}
+                                    >
+                                      {cat.name}
+                                    </span>
+                                  )}
+                                  {todo.due_date && (
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        isOverdue
+                                          ? 'bg-rose-100 text-rose-800'
+                                          : isDueToday
+                                            ? 'bg-amber-100 text-amber-800'
+                                            : 'bg-slate-100 text-slate-600'
+                                      }`}
+                                    >
+                                      <Calendar className="h-3 w-3" />
+                                      {isOverdue
+                                        ? 'Überfällig: '
+                                        : isDueToday
+                                          ? 'Heute fällig: '
+                                          : 'Nächste Fälligkeit: '}
+                                      {new Intl.DateTimeFormat('de-CH', {
+                                        day: '2-digit',
+                                        month: '2-digit',
+                                        year: 'numeric',
+                                      }).format(new Date(`${todo.due_date}T12:00:00`))}
+                                    </span>
+                                  )}
+                                  {assignedMember && (
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600">
+                                      <span
+                                        className="h-2.5 w-2.5 rounded-full"
+                                        style={{ backgroundColor: assignedMember.color_hex }}
+                                      />
+                                      {assignedMember.display_name}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <h3 className="font-extrabold text-sm text-[#1E293B] leading-snug">
+                                  {todo.title}
+                                </h3>
+                                {todo.notes && (
+                                  <p className="text-xs text-slate-600">{todo.notes}</p>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => startEditingTodo(todo)}
+                                className="p-1.5 text-slate-400 hover:text-[#5CA6CE] hover:bg-sky-50 rounded-lg"
+                                title="Bearbeiten"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteTodo(todo.id)}
+                                className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
+                                title="Löschen"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div className="space-y-4">

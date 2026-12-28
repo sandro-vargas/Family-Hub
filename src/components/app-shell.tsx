@@ -90,7 +90,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const selectableMembers = members.filter((m) => m.is_selectable_actor);
   const openShoppingCount = shoppingItems.filter((i) => !i.is_checked).length;
   const openNeedsCount = householdNeeds.filter((n) => !n.is_purchased).length;
-  const openTodosCount = todos.filter((t) => !t.is_completed && t.scope !== 'personal').length;
+  const todayIso = new Date().toISOString().split('T')[0];
+  const openTodosCount = todos.filter(
+    (t) =>
+      !t.is_completed &&
+      t.scope !== 'personal' &&
+      (!t.recurrence_interval || !t.due_date || t.due_date <= todayIso)
+  ).length;
 
   const isHomeScreen = pathname === '/';
   const isLoginPage = pathname === '/login';
