@@ -42,6 +42,20 @@ import {
   MEMBER_TOCHTER_ID,
 } from '@/lib/seed-data';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { normalizeIngredientName, detectStoreCategorySlug } from '@/lib/shopping-utils';
+import {
+  RECURRENCE_OPTIONS,
+  getRecurrenceLabel,
+  addRecurrenceInterval,
+} from '@/lib/todo-utils';
+
+export {
+  normalizeIngredientName,
+  detectStoreCategorySlug,
+  RECURRENCE_OPTIONS,
+  getRecurrenceLabel,
+  addRecurrenceInterval,
+};
 
 const STORAGE_KEY = 'family_hub_offline_cache_v2';
 
@@ -62,46 +76,6 @@ export interface AddTodoInput {
   assigned_member_id?: string | null;
   due_date?: string | null;
   recurrence_interval?: TodoRecurrence | null;
-}
-
-export const RECURRENCE_OPTIONS: { value: TodoRecurrence; label: string }[] = [
-  { value: 'weekly', label: 'Wöchentlich' },
-  { value: 'biweekly', label: 'Alle 2 Wochen' },
-  { value: 'monthly', label: 'Monatlich' },
-  { value: 'quarterly', label: 'Quartalsweise' },
-  { value: 'semiannual', label: 'Halbjährlich' },
-  { value: 'yearly', label: 'Jährlich' },
-];
-
-export function getRecurrenceLabel(interval?: TodoRecurrence | null): string | null {
-  if (!interval) return null;
-  return RECURRENCE_OPTIONS.find((o) => o.value === interval)?.label || null;
-}
-
-export function addRecurrenceInterval(baseDateIso: string, interval: TodoRecurrence): string {
-  const [y, m, d] = baseDateIso.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
-  switch (interval) {
-    case 'weekly':
-      dt.setUTCDate(dt.getUTCDate() + 7);
-      break;
-    case 'biweekly':
-      dt.setUTCDate(dt.getUTCDate() + 14);
-      break;
-    case 'monthly':
-      dt.setUTCMonth(dt.getUTCMonth() + 1);
-      break;
-    case 'quarterly':
-      dt.setUTCMonth(dt.getUTCMonth() + 3);
-      break;
-    case 'semiannual':
-      dt.setUTCMonth(dt.getUTCMonth() + 6);
-      break;
-    case 'yearly':
-      dt.setUTCFullYear(dt.getUTCFullYear() + 1);
-      break;
-  }
-  return dt.toISOString().split('T')[0];
 }
 
 interface FamilyContextValue {
@@ -227,81 +201,6 @@ function generateId(prefix: string): string {
     return crypto.randomUUID();
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-export function normalizeIngredientName(raw: string): string {
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .replace(/^bio\s+/i, '');
-}
-
-export function detectStoreCategorySlug(rawName: string): string {
-  const n = rawName.trim().toLowerCase();
-  if (!n) return 'other';
-
-  if (
-    /(rüebli|karotte|apfel|äpfel|banane|tomate|gurke|salat|zwiebel|knoblauch|kartoffel|herdöpfel|zucchetti|zucchini|peperoni|paprika|brokkoli|blumenkohl|spinat|pilz|champignon|avocado|zitrone|limette|orange|mandarine|beere|erdbeere|himbeere|heidelbeere|traube|birne|mango|ananas|melone|kohl|lauch|sellerie|ingwer|kräuter|petersilie|basilikum|schnittlauch|koriander|obst|gemüse|früchte)/.test(
-      n
-    )
-  ) {
-    return 'produce';
-  }
-  if (
-    /(brot|brötli|gipfeli|zopf|weggli|semmel|baguette|toast|tortilla|wrap|fladenbrot|pita|croissant|kuchen|gebäck|laugen|bürli|knäckebrot)/.test(
-      n
-    )
-  ) {
-    return 'bakery';
-  }
-  if (
-    /(poulet|hähnchen|huhn|rind|schwein|kalb|hackfleisch|geschnetzeltes|steak|filet|wurst|bratwurst|cervelat|schinken|speck|salami|aufschnitt|lachs|forelle|thunfisch|fisch|crevetten|garnelen|tofu|seitan|tempeh|vegi|schnitzel|fleisch)/.test(
-      n
-    )
-  ) {
-    return 'meat_fish';
-  }
-  if (
-    /(milch|käse|parmesan|mozzarella|gruyere|emmentaler|raclette|fondue|butter|bratbutter|rahm|vollrahm|halbrahm|sahne|joghurt|yogurt|quark|mascarpone|ricotta|frischkäse|hüttenkäse|crème fraîche|creme fraiche|ei|eier|hafermilch|sojamilch|margarine)/.test(
-      n
-    )
-  ) {
-    return 'dairy_eggs';
-  }
-  if (/(tiefkühl|tk-|glace|eiscreme|fischstäbli|tk\s|pommes)/.test(n)) {
-    return 'frozen';
-  }
-  if (
-    /(salz|pfeffer|paprikapulver|curry|oregano|zimt|muskat|bouillon|gemüsebouillon|hühnerbouillon|rindsbouillon|öl|olivenöl|rapsöl|sonnenblumenöl|essig|balsamico|senf|mayonnaise|ketchup|sojasauce|backpulver|hefe|vanillezucker|zucker|puderzucker|gewürz)/.test(
-      n
-    )
-  ) {
-    return 'spices_oils';
-  }
-  if (
-    /(pasta|spaghetti|penne|teigwaren|nudeln|hörnli|lasagne|reis|risotto|risottoreis|basmatireis|mehl|haferflocken|müesli|cornflakes|linsen|kichererbsen|bohnen|mais|passata|pelati|tomatenmark|pesto|kokosmilch|konfitüre|marmelade|honig|nutella|schokolade|schoggi|chips|nüsse|mandeln|cracker|reiswaffeln|passierte)/.test(
-      n
-    )
-  ) {
-    return 'pantry';
-  }
-  if (
-    /(wasser|mineralwasser|saft|orangensaft|apfelsaft|schorle|cola|rivella|eistee|kaffee|kaffeekapseln|tee|bier|wein|weisswein|rotwein|prosecco|sirup|getränk)/.test(
-      n
-    )
-  ) {
-    return 'beverages';
-  }
-  if (
-    /(wc-papier|toilettenpapier|haushaltspapier|küchenrolle|spülmittel|abwaschmittel|tabs|geschirrspül|waschmittel|weichspüler|putzmittel|kehrichtsäcke|müllsäcke|alufolie|backpapier|frischhaltefolie|seife|duschgel|shampoo|zahnpasta|zahnbürste|deo|creme|windeln|feuchttücher|taschentücher)/.test(
-      n
-    )
-  ) {
-    return 'household_care';
-  }
-
-  return 'other';
 }
 
 const INITIAL_LEISURE_IDEAS: LeisureIdea[] = [

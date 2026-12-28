@@ -13,7 +13,6 @@ import {
   FolderPlus,
   Pencil,
   X,
-  RotateCcw,
   ChevronDown,
   StickyNote,
   Repeat,
@@ -21,46 +20,22 @@ import {
   ArrowUp,
   ArrowDown,
   Home,
-  Eye,
-  EyeOff,
 } from 'lucide-react';
-import { useFamily, RECURRENCE_OPTIONS, getRecurrenceLabel } from '@/context/family-context';
+import { useFamily } from '@/context/family-context';
 import { CreatorBadge } from '@/components/creator-badge';
 import { VoiceInputButton } from '@/components/voice-input-button';
-import { TodoItem, TodoPriority, TodoRecurrence, TodoScope } from '@/types/family';
-
-const PRIORITY_ORDER: TodoPriority[] = ['high', 'normal', 'low'];
-
-const PRIORITY_META: Record<
-  TodoPriority,
-  { label: string; badgeBg: string; badgeText: string; headerAccent: string; rank: number }
-> = {
-  high: {
-    label: 'Hoch / Dringend',
-    badgeBg: 'bg-transparent border-rose-300/80',
-    badgeText: 'text-rose-700',
-    headerAccent: 'text-rose-700',
-    rank: 3,
-  },
-  normal: {
-    label: 'Normal',
-    badgeBg: 'bg-transparent border-slate-300',
-    badgeText: 'text-slate-600',
-    headerAccent: 'text-slate-600',
-    rank: 2,
-  },
-  low: {
-    label: 'Niedrig',
-    badgeBg: 'bg-transparent border-slate-200',
-    badgeText: 'text-slate-500',
-    headerAccent: 'text-slate-500',
-    rank: 1,
-  },
-};
-
-function getTodayIso(): string {
-  return new Date().toISOString().split('T')[0];
-}
+import { UndoBanner } from '@/components/undo-banner';
+import { TodoEditCard } from '@/components/todos/todo-edit-card';
+import { PersonalTodoList } from '@/components/todos/personal-todo-list';
+import { RecurringTodoList } from '@/components/todos/recurring-todo-list';
+import {
+  PRIORITY_ORDER,
+  PRIORITY_META,
+  RECURRENCE_OPTIONS,
+  getRecurrenceLabel,
+  getTodayIso,
+} from '@/lib/todo-utils';
+import { TodoItem, TodoPriority, TodoRecurrence } from '@/types/family';
 
 export default function TodosPage() {
   const {
@@ -90,10 +65,9 @@ export default function TodosPage() {
     ? assignableMembers.find((m) => m.id === activePersonalMemberId) || null
     : null;
 
-  // Toggle inside Personal View: also include assigned Family & Recurring ToDos
   const [includeFamilyInPersonal, setIncludeFamilyInPersonal] = useState<boolean>(false);
 
-  // Compact Quick-Add Form State
+  // Quick-Add Form State
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [showNotesInput, setShowNotesInput] = useState(false);
@@ -101,50 +75,38 @@ export default function TodosPage() {
   const [priority, setPriority] = useState<TodoPriority>('normal');
   const [assignedMemberId, setAssignedMemberId] = useState<string>('unassigned');
   const [dueDate, setDueDate] = useState<string>('');
-  const [recurrence, setRecurrence] = useState<TodoRecurrence | ''>('');
+  const [recurrence, setRecurrence] = useState<TodoRecurrence>('monthly');
 
-  // Custom Category Form State
+  // Custom Category Form
   const [showNewCatForm, setShowNewCatForm] = useState(false);
   const [newCatName, setNewCatName] = useState('');
-  const [newCatColor, setNewCatColor] = useState('#74956C');
+  const [newCatColor, setNewCatColor] = useState('#7B678E');
 
-  // Filters (for Family / Recurring views)
+  // Filters
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterAssignee, setFilterAssignee] = useState<string>('all');
 
-  // 10-Second Undo Banner State
+  // 10-Second Undo Banner
   const [undoState, setUndoState] = useState<{
     previousTodo: TodoItem;
     nextDueDate: string | null;
   } | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Inline Assignee Popover State
+  // Inline Popover & Drag/Edit State
   const [openAssigneePopoverId, setOpenAssigneePopoverId] = useState<string | null>(null);
-
-  // Drag & Drop State
-  const [draggedTodo, setDraggedTodo] = useState<{ id: string; priority: TodoPriority } | null>(null);
-  const [dragOverTodoId, setDragOverTodoId] = useState<string | null>(null);
-
-  // Edit ToDo State
   const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
-  const [editTitle, setEditTitle] = useState('');
-  const [editNotes, setEditNotes] = useState('');
-  const [editPriority, setEditPriority] = useState<TodoPriority>('normal');
-  const [editScope, setEditScope] = useState<TodoScope>('family');
-  const [editAssignedId, setEditAssignedId] = useState<string>('unassigned');
-  const [editDueDate, setEditDueDate] = useState<string>('');
-  const [editCategorySlug, setEditCategorySlug] = useState<string>('');
-  const [editRecurrence, setEditRecurrence] = useState<TodoRecurrence | ''>('');
+  const [draggedTodo, setDraggedTodo] = useState<{ id: string; priority: TodoPriority } | null>(
+    null
+  );
+  const [dragOverTodoId, setDragOverTodoId] = useState<string | null>(null);
 
   const handleSwitchView = (view: string) => {
     setActiveView(view);
+    setEditingTodoId(null);
     if (view === 'recurring') {
-      if (!recurrence) setRecurrence('monthly');
-      if (!categorySlug) setCategorySlug('household');
       if (!dueDate) setDueDate(getTodayIso());
     } else {
-      setRecurrence('');
       setCategorySlug('');
       setDueDate('');
     }
@@ -167,12 +129,9 @@ export default function TodosPage() {
   const handleCompleteTodo = (todo: TodoItem) => {
     const result = completeTodoAndRemove(todo.id);
     if (!result) return;
-
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     setUndoState(result);
-    undoTimerRef.current = setTimeout(() => {
-      setUndoState(null);
-    }, 10_000);
+    undoTimerRef.current = setTimeout(() => setUndoState(null), 10_000);
   };
 
   const handleUndoBanner = () => {
@@ -180,14 +139,6 @@ export default function TodosPage() {
     restoreTodo(undoState.previousTodo);
     setUndoState(null);
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-  };
-
-  const handleRecurrenceChange = (val: TodoRecurrence | '') => {
-    setRecurrence(val);
-    if (val) {
-      if (!categorySlug) setCategorySlug('household');
-      if (!dueDate) setDueDate(getTodayIso());
-    }
   };
 
   const handleCreateTodo = (e: React.FormEvent) => {
@@ -209,21 +160,15 @@ export default function TodosPage() {
         setTitle('');
         setNotes('');
         setDueDate('');
-        setCategorySlug('');
         setShowNotesInput(false);
       });
       return;
     }
 
     const isRecurringTab = activeView === 'recurring';
-    const effectiveRecurrence: TodoRecurrence | null = isRecurringTab
-      ? recurrence || 'monthly'
-      : null;
-    const effectiveCategory: string | null = isRecurringTab
-      ? 'household'
-      : categorySlug || null;
-    const effectiveDueDate: string | null =
-      dueDate || (isRecurringTab ? getTodayIso() : null);
+    const effectiveRecurrence: TodoRecurrence | null = isRecurringTab ? recurrence : null;
+    const effectiveCategory: string | null = isRecurringTab ? 'household' : categorySlug || null;
+    const effectiveDueDate: string | null = dueDate || (isRecurringTab ? getTodayIso() : null);
 
     runWithKioskActor(() => {
       addTodo({
@@ -244,7 +189,6 @@ export default function TodosPage() {
         setDueDate(getTodayIso());
       } else {
         setDueDate('');
-        setRecurrence('');
         setCategorySlug('');
       }
     });
@@ -259,56 +203,14 @@ export default function TodosPage() {
     setShowNewCatForm(false);
   };
 
-  const startEditingTodo = (todo: TodoItem) => {
-    setEditingTodoId(todo.id);
-    setEditTitle(todo.title);
-    setEditNotes(todo.notes || '');
-    setEditPriority(todo.priority);
-    setEditScope(todo.scope === 'personal' ? 'personal' : 'family');
-    setEditAssignedId(todo.assigned_member_id || 'unassigned');
-    setEditDueDate(todo.due_date || '');
-    setEditCategorySlug(todo.category_slug || '');
-    setEditRecurrence(todo.recurrence_interval || '');
-  };
-
-  const saveEditTodo = (id: string) => {
-    if (!editTitle.trim()) return;
-    const nextRecurrence: TodoRecurrence | null =
-      editScope === 'personal' ? null : editRecurrence || null;
-    const nextDueDate: string | null = editDueDate || (nextRecurrence ? getTodayIso() : null);
-    const nextCategory: string | null =
-      editScope === 'personal'
-        ? null
-        : nextRecurrence
-          ? 'household'
-          : editCategorySlug || null;
-    const nextAssigned =
-      editScope === 'personal' && editAssignedId === 'unassigned'
-        ? activePersonalMemberId || assignableMembers[0]?.id || null
-        : editAssignedId === 'unassigned'
-          ? null
-          : editAssignedId;
-
-    updateTodo(id, {
-      title: editTitle.trim(),
-      notes: editNotes.trim() || null,
-      priority: editPriority,
-      scope: editScope,
-      assigned_member_id: nextAssigned,
-      due_date: nextDueDate,
-      category_slug: nextCategory,
-      recurrence_interval: nextRecurrence,
-    });
-    setEditingTodoId(null);
-  };
-
   const todayIso = getTodayIso();
   const openTodos = useMemo(() => todos.filter((t) => !t.is_completed), [todos]);
   const allFamilyScopeTodos = useMemo(
     () => openTodos.filter((t) => t.scope !== 'personal'),
     [openTodos]
   );
-  // In the Family list, recurring ToDos only appear once they are due (due_date <= today)
+
+  // Recurring ToDos appear in Family list only once due (due_date <= today)
   const familyTodos = useMemo(
     () =>
       allFamilyScopeTodos.filter(
@@ -321,7 +223,6 @@ export default function TodosPage() {
     [allFamilyScopeTodos]
   );
 
-  // Personal list for selected person (flat list, order = priority)
   const personalListTodos = useMemo(() => {
     if (!activePersonalMemberId) return [];
     return openTodos
@@ -334,11 +235,10 @@ export default function TodosPage() {
       });
   }, [activePersonalMemberId, openTodos]);
 
-  // Optional assigned Family + Recurring ToDos shown inside Personal View when toggle is ON
   const assignedFamilyAndRecurringTodos = useMemo(() => {
     if (!activePersonalMemberId || !includeFamilyInPersonal) return [];
     const priorityWeight = { high: 3, normal: 2, low: 1 };
-    return familyTodos
+    return allFamilyScopeTodos
       .filter((t) => t.assigned_member_id === activePersonalMemberId)
       .sort((a, b) => {
         const diff = priorityWeight[b.priority] - priorityWeight[a.priority];
@@ -348,7 +248,7 @@ export default function TodosPage() {
         if (b.due_date) return 1;
         return 0;
       });
-  }, [activePersonalMemberId, familyTodos, includeFamilyInPersonal]);
+  }, [activePersonalMemberId, allFamilyScopeTodos, includeFamilyInPersonal]);
 
   const filteredFamilyTodos = useMemo(() => {
     const base = activeView === 'recurring' ? recurringTodos : familyTodos;
@@ -373,26 +273,24 @@ export default function TodosPage() {
     });
   }, [activeView, familyTodos, filterAssignee, filterCategory, recurringTodos]);
 
-  const sortWithinPriority = (list: TodoItem[]) => {
-    return [...list].sort((a, b) => {
-      const aOrder = typeof a.sort_order === 'number' ? a.sort_order : 0;
-      const bOrder = typeof b.sort_order === 'number' ? b.sort_order : 0;
-      if (aOrder !== bOrder) return aOrder - bOrder;
-      if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date);
-      if (a.due_date) return -1;
-      if (b.due_date) return 1;
-      return b.created_at.localeCompare(a.created_at);
-    });
-  };
-
   const groupedByPriority = useMemo(() => {
+    const sortWithin = (list: TodoItem[]) =>
+      [...list].sort((a, b) => {
+        const aOrder = typeof a.sort_order === 'number' ? a.sort_order : 0;
+        const bOrder = typeof b.sort_order === 'number' ? b.sort_order : 0;
+        if (aOrder !== bOrder) return aOrder - bOrder;
+        if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date);
+        if (a.due_date) return -1;
+        if (b.due_date) return 1;
+        return b.created_at.localeCompare(a.created_at);
+      });
+
     return PRIORITY_ORDER.map((prio) => ({
       priority: prio,
-      items: sortWithinPriority(filteredFamilyTodos.filter((t) => t.priority === prio)),
+      items: sortWithin(filteredFamilyTodos.filter((t) => t.priority === prio)),
     }));
   }, [filteredFamilyTodos]);
 
-  // Recurring overview: grouped strictly by periodicity (weekly -> yearly) & sorted by next due date
   const groupedByRecurrence = useMemo(() => {
     return RECURRENCE_OPTIONS.map((opt) => ({
       interval: opt.value,
@@ -409,50 +307,21 @@ export default function TodosPage() {
   }, [filteredFamilyTodos]);
 
   const handleDropOnFamilyTodo = (targetTodo: TodoItem) => {
-    if (!draggedTodo || draggedTodo.id === targetTodo.id) {
+    if (!draggedTodo || draggedTodo.id === targetTodo.id || draggedTodo.priority !== targetTodo.priority) {
       setDraggedTodo(null);
       setDragOverTodoId(null);
       return;
     }
-    if (draggedTodo.priority !== targetTodo.priority) {
-      setDraggedTodo(null);
-      setDragOverTodoId(null);
-      return;
-    }
-
     const group = groupedByPriority.find((g) => g.priority === targetTodo.priority);
     if (!group) return;
-
-    const currentIds = group.items.map((i) => i.id);
-    const fromIdx = currentIds.indexOf(draggedTodo.id);
-    const toIdx = currentIds.indexOf(targetTodo.id);
+    const ids = group.items.map((i) => i.id);
+    const fromIdx = ids.indexOf(draggedTodo.id);
+    const toIdx = ids.indexOf(targetTodo.id);
     if (fromIdx === -1 || toIdx === -1) return;
-
-    const nextIds = [...currentIds];
+    const nextIds = [...ids];
     const [moved] = nextIds.splice(fromIdx, 1);
     nextIds.splice(toIdx, 0, moved);
     reorderTodosWithinPriority(targetTodo.priority, nextIds);
-
-    setDraggedTodo(null);
-    setDragOverTodoId(null);
-  };
-
-  const handleDropOnPersonalTodo = (targetTodo: TodoItem) => {
-    if (!draggedTodo || draggedTodo.id === targetTodo.id) {
-      setDraggedTodo(null);
-      setDragOverTodoId(null);
-      return;
-    }
-    const currentIds = personalListTodos.map((i) => i.id);
-    const fromIdx = currentIds.indexOf(draggedTodo.id);
-    const toIdx = currentIds.indexOf(targetTodo.id);
-    if (fromIdx === -1 || toIdx === -1) return;
-
-    const nextIds = [...currentIds];
-    const [moved] = nextIds.splice(fromIdx, 1);
-    nextIds.splice(toIdx, 0, moved);
-    reorderPersonalTodos(nextIds);
-
     setDraggedTodo(null);
     setDragOverTodoId(null);
   };
@@ -471,186 +340,52 @@ export default function TodosPage() {
     reorderTodosWithinPriority(todo.priority, nextIds);
   };
 
-  const handleMovePersonal = (todo: TodoItem, direction: -1 | 1) => {
-    const ids = personalListTodos.map((i) => i.id);
-    const idx = ids.indexOf(todo.id);
-    const targetIdx = idx + direction;
-    if (idx === -1 || targetIdx < 0 || targetIdx >= ids.length) return;
-    const nextIds = [...ids];
-    const temp = nextIds[idx];
-    nextIds[idx] = nextIds[targetIdx];
-    nextIds[targetIdx] = temp;
-    reorderPersonalTodos(nextIds);
-  };
-
-  const renderEditForm = (todo: TodoItem) => {
-    const isEditingRecurring = Boolean(editScope === 'family' && editRecurrence);
-    const showCategoryPicker = editScope === 'family' && !isEditingRecurring;
-
-    return (
-      <div
-        key={todo.id}
-        className="bg-white rounded-2xl p-4 shadow-sm border-2 border-[#5C5A52] space-y-3"
-      >
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-          <input
-            type="text"
-            value={editTitle}
-            onChange={(e) => setEditTitle(e.target.value)}
-            className={`${showCategoryPicker ? 'md:col-span-5' : 'md:col-span-8'} rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-[#1E293B]`}
-            placeholder="Titel"
-          />
-          <select
-            value={editScope}
-            onChange={(e) => {
-              const nextScope = e.target.value as TodoScope;
-              setEditScope(nextScope);
-              if (nextScope === 'personal') {
-                setEditCategorySlug('');
-                setEditRecurrence('');
-              }
-            }}
-            className="md:col-span-4 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]"
-          >
-            <option value="family">🏠 Familie</option>
-            <option value="personal">👤 Persönlich</option>
-          </select>
-          {showCategoryPicker && (
-            <select
-              value={editCategorySlug}
-              onChange={(e) => setEditCategorySlug(e.target.value)}
-              className="md:col-span-3 rounded-xl border border-[#5C5A52] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]"
-              title="Kategorie wählen"
-            >
-              <option value="">Kategorie wählen (keine)</option>
-              {todoCategories.map((c) => (
-                <option key={c.id} value={c.slug}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-          {editScope === 'family' && isEditingRecurring && (
-            <select
-              value={editRecurrence}
-              onChange={(e) => setEditRecurrence(e.target.value as TodoRecurrence)}
-              className="md:col-span-3 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]"
-            >
-              {RECURRENCE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  🔁 {opt.label}
-                </option>
-              ))}
-            </select>
-          )}
-          {editScope === 'family' && (
-            <select
-              value={editPriority}
-              onChange={(e) => setEditPriority(e.target.value as TodoPriority)}
-              className="md:col-span-2 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]"
-            >
-              <option value="high">🔥 Hoch</option>
-              <option value="normal">⚡ Normal</option>
-              <option value="low">🌱 Niedrig</option>
-            </select>
-          )}
-          <select
-            value={editAssignedId}
-            onChange={(e) => setEditAssignedId(e.target.value)}
-            className={`${
-              editScope === 'family' ? 'md:col-span-2' : 'md:col-span-4'
-            } rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]`}
-          >
-            {editScope === 'family' && <option value="unassigned">🤝 Offen</option>}
-            {assignableMembers.map((m) => (
-              <option key={m.id} value={m.id}>
-                👤 {m.display_name}
-              </option>
-            ))}
-          </select>
-          <input
-            type="date"
-            value={editDueDate}
-            onChange={(e) => setEditDueDate(e.target.value)}
-            className={`${
-              editScope === 'family' ? 'md:col-span-2' : 'md:col-span-4'
-            } rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E293B]`}
-          />
-          <input
-            type="text"
-            value={editNotes}
-            onChange={(e) => setEditNotes(e.target.value)}
-            placeholder="Notiz..."
-            className={`${
-              editScope === 'family' ? (isEditingRecurring ? 'md:col-span-3' : 'md:col-span-6') : 'md:col-span-4'
-            } rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-[#1E293B]`}
-          />
-        </div>
-
-        <div className="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => setEditingTodoId(null)}
-            className="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"
-          >
-            <X className="h-3.5 w-3.5" /> Abbrechen
-          </button>
-          <button
-            type="button"
-            onClick={() => saveEditTodo(todo.id)}
-            className="px-3 py-1.5 rounded-lg bg-[#5C5A52] text-white text-xs font-bold flex items-center gap-1"
-          >
-            <Check className="h-3.5 w-3.5" /> Speichern
-          </button>
-        </div>
-      </div>
-    );
-  };
+  const renderEditCard = (todo: TodoItem) => (
+    <TodoEditCard
+      key={todo.id}
+      todo={todo}
+      assignableMembers={assignableMembers}
+      todoCategories={todoCategories}
+      defaultPersonalMemberId={activePersonalMemberId}
+      onSave={(id, updates) => {
+        updateTodo(id, updates);
+        setEditingTodoId(null);
+      }}
+      onCancel={() => setEditingTodoId(null)}
+    />
+  );
 
   return (
     <div className="space-y-3.5">
-      {/* 10s Undo Banner */}
+      {/* Shared 10s Undo Banner */}
       {undoState && (
-        <div className="bg-[#1E293B] text-white px-4 py-2.5 rounded-2xl shadow-md flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold min-w-0">
-            <Check className="h-4 w-4 text-[#74956C] shrink-0" />
-            <span className="truncate">
-              {undoState.nextDueDate ? (
-                <>
-                  Erledigt: <strong>„{undoState.previousTodo.title}“</strong> — nächste Fälligkeit:{' '}
-                  <strong>
-                    {new Intl.DateTimeFormat('de-CH', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric',
-                    }).format(new Date(`${undoState.nextDueDate}T12:00:00`))}
-                  </strong>
-                </>
-              ) : (
-                <>
-                  Erledigt &amp; entfernt: <strong>„{undoState.previousTodo.title}“</strong>
-                </>
-              )}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleUndoBanner}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-[#1E293B] hover:bg-slate-100 text-xs font-extrabold shrink-0 transition-colors"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Rückgängig
-          </button>
-        </div>
+        <UndoBanner
+          message={
+            undoState.nextDueDate ? (
+              <>
+                Erledigt: <strong>„{undoState.previousTodo.title}“</strong> — nächste Fälligkeit:{' '}
+                <strong>
+                  {new Intl.DateTimeFormat('de-CH', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                  }).format(new Date(`${undoState.nextDueDate}T12:00:00`))}
+                </strong>
+              </>
+            ) : (
+              <>
+                Erledigt &amp; entfernt: <strong>„{undoState.previousTodo.title}“</strong>
+              </>
+            )
+          }
+          onUndo={handleUndoBanner}
+        />
       )}
 
-      {/* Compact Page Header with 4 Clear Tabs: Familie | Regelmässige | Sandro | Jenni */}
-      <div className="bg-white px-4 py-2.5 rounded-2xl shadow-xs border border-slate-200/90 flex flex-wrap items-center justify-between gap-2">
+      {/* Header + 4 Tabs: Familie | Regelmässige | Sandro | Jenni */}
+      <div className="bg-white px-4 py-2.5 rounded-2xl shadow-2xs border border-slate-200 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <CheckSquare className="h-5 w-5 text-[#74956C]" />
+          <CheckSquare className="h-5 w-5 text-slate-600" />
           <h1 className="text-base sm:text-lg font-extrabold text-[#1E293B]">ToDos</h1>
         </div>
 
@@ -661,7 +396,7 @@ export default function TodosPage() {
               onClick={() => handleSwitchView('family')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-extrabold transition-colors ${
                 activeView === 'family'
-                  ? 'bg-[#1E293B] text-white shadow-2xs'
+                  ? 'bg-[#5C5A52] text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -674,7 +409,7 @@ export default function TodosPage() {
               onClick={() => handleSwitchView('recurring')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-extrabold transition-colors ${
                 activeView === 'recurring'
-                  ? 'bg-[#74956C] text-white shadow-2xs'
+                  ? 'bg-[#5C5A52] text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -695,9 +430,7 @@ export default function TodosPage() {
                   type="button"
                   onClick={() => handleSwitchView(viewKey)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-extrabold transition-colors ${
-                    isSelected
-                      ? 'text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                    isSelected ? 'text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                   style={isSelected ? { backgroundColor: m.color_hex } : undefined}
                 >
@@ -713,13 +446,13 @@ export default function TodosPage() {
             })}
           </div>
 
-          {!isPersonalView && (
+          {activeView === 'family' && (
             <button
               type="button"
               onClick={() => setShowNewCatForm(!showNewCatForm)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F4F7F5] hover:bg-slate-200/70 text-slate-700 font-bold text-xs border border-slate-200 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F4F7F5] hover:bg-slate-200 text-slate-700 font-bold text-xs border border-slate-200 transition-colors"
             >
-              <FolderPlus className="h-3.5 w-3.5 text-[#5CA6CE]" />
+              <FolderPlus className="h-3.5 w-3.5" />
               Kategorie
             </button>
           )}
@@ -727,10 +460,10 @@ export default function TodosPage() {
       </div>
 
       {/* Add Custom Category Panel */}
-      {showNewCatForm && !isPersonalView && (
+      {showNewCatForm && activeView === 'family' && (
         <form
           onSubmit={handleCreateCategory}
-          className="bg-white p-3.5 rounded-2xl shadow-sm border-2 border-[#5CA6CE] flex flex-wrap items-end gap-2.5"
+          className="bg-white p-3.5 rounded-2xl shadow-sm border-2 border-[#5C5A52] flex flex-wrap items-end gap-2.5"
         >
           <div className="flex-1 min-w-[180px]">
             <label className="text-[11px] font-bold text-slate-600 block mb-1">
@@ -755,17 +488,17 @@ export default function TodosPage() {
           </div>
           <button
             type="submit"
-            className="px-4 py-2 rounded-xl bg-[#5CA6CE] hover:bg-[#488eb5] text-white font-bold text-xs shadow-xs"
+            className="px-4 py-2 rounded-xl bg-[#5C5A52] text-white font-bold text-xs shadow-2xs"
           >
             Anlegen
           </button>
         </form>
       )}
 
-      {/* Compact Quick-Add Form */}
+      {/* Context-Aware Quick-Add Form */}
       <form
         onSubmit={handleCreateTodo}
-        className="bg-white p-3 rounded-2xl shadow-xs border border-slate-200/90 space-y-2"
+        className="bg-white p-3 rounded-2xl shadow-2xs border border-slate-200 space-y-2"
       >
         <div className="flex items-center gap-2">
           <input
@@ -776,15 +509,15 @@ export default function TodosPage() {
               isPersonalView && activePersonalMember
                 ? `Persönliches ToDo für ${activePersonalMember.display_name} (Reihenfolge = Priorität)...`
                 : activeView === 'recurring'
-                  ? 'Neues regelmässiges ToDo (z.B. Kaffeemaschine entkalken, Bettwäsche wechseln)...'
+                  ? 'Neues regelmässiges Haushalts-ToDo (z.B. Kaffeemaschine entkalken)...'
                   : 'Neues Familien-ToDo eingeben...'
             }
-            className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#1E293B] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#74956C]"
+            className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#1E293B] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#5C5A52]/30"
           />
           <VoiceInputButton onTranscript={(t) => setTitle(t)} />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#74956C] hover:bg-[#618059] text-white font-bold text-xs sm:text-sm shadow-xs transition-colors shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5C5A52] hover:bg-[#494740] text-white font-bold text-xs sm:text-sm shadow-2xs transition-colors shrink-0"
           >
             <Plus className="h-4 w-4" />
             <span className="hidden sm:inline">
@@ -793,13 +526,11 @@ export default function TodosPage() {
           </button>
         </div>
 
-        {/* Metadata Controls Row (clean & context-aware per tab) */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Periodicity ONLY in Recurring tab */}
           {activeView === 'recurring' && (
             <select
-              value={recurrence || 'monthly'}
-              onChange={(e) => handleRecurrenceChange(e.target.value as TodoRecurrence)}
+              value={recurrence}
+              onChange={(e) => setRecurrence(e.target.value as TodoRecurrence)}
               className="rounded-lg border border-slate-300 bg-[#F4F7F5] px-2 py-1 text-xs font-bold text-[#1E293B]"
               title="Periodizität"
             >
@@ -811,7 +542,6 @@ export default function TodosPage() {
             </select>
           )}
 
-          {/* Priority & Assignee in Family and Recurring tabs */}
           {!isPersonalView && (
             <>
               <select
@@ -841,7 +571,6 @@ export default function TodosPage() {
             </>
           )}
 
-          {/* Category picker ONLY in Family tab (Recurring is always Haushalt; Personal has no category) */}
           {activeView === 'family' && (
             <select
               value={categorySlug}
@@ -891,276 +620,27 @@ export default function TodosPage() {
         )}
       </form>
 
-      {/* ==================== PERSONAL VIEW (Flat Drag & Drop List) ==================== */}
+      {/* PERSONAL VIEW */}
       {isPersonalView && activePersonalMember ? (
-        <div className="space-y-3.5">
-          {/* Personal Toolbar: Order hint + Focus Toggle for Family & Recurring ToDos */}
-          <div className="bg-white px-4 py-2.5 rounded-2xl shadow-xs border border-slate-200/90 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span
-                className="h-6 w-6 rounded-full text-[10px] font-extrabold text-white flex items-center justify-center"
-                style={{ backgroundColor: activePersonalMember.color_hex }}
-              >
-                {activePersonalMember.short_code}
-              </span>
-              <div>
-                <h2 className="text-sm font-extrabold text-[#1E293B]">
-                  {activePersonalMember.display_name}s persönliche Liste ({personalListTodos.length})
-                </h2>
-                <p className="text-[11px] text-slate-500">
-                  Per Drag &amp; Drop sortieren — Reihenfolge = Priorität (erscheint nicht auf Home/Familie)
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIncludeFamilyInPersonal((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors ${
-                includeFamilyInPersonal
-                  ? 'bg-[#74956C] border-[#74956C] text-white shadow-2xs'
-                  : 'bg-[#F4F7F5] border-slate-200 text-slate-700 hover:bg-slate-200/70'
-              }`}
-            >
-              {includeFamilyInPersonal ? (
-                <Eye className="h-3.5 w-3.5" />
-              ) : (
-                <EyeOff className="h-3.5 w-3.5" />
-              )}
-              <span>+ Familien- &amp; regelmässige ToDos</span>
-            </button>
-          </div>
-
-          {personalListTodos.length === 0 ? (
-            <div className="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300">
-              <CheckSquare className="h-9 w-9 text-[#74956C] mx-auto mb-2" />
-              <p className="font-bold text-sm text-[#1E293B]">
-                Noch keine persönlichen ToDos für {activePersonalMember.display_name}.
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Erfasse oben deine Tages- oder Wochenplanung und ordne sie per Drag &amp; Drop.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {personalListTodos.map((todo, idx) => {
-                if (editingTodoId === todo.id) return renderEditForm(todo);
-                const cat = todo.category_slug
-                  ? todoCategories.find((c) => c.slug === todo.category_slug)
-                  : null;
-                const isOverdue = Boolean(todo.due_date && todo.due_date < todayIso);
-                const isDragTarget =
-                  dragOverTodoId === todo.id && draggedTodo && draggedTodo.id !== todo.id;
-
-                return (
-                  <div
-                    key={todo.id}
-                    draggable
-                    onDragStart={() => setDraggedTodo({ id: todo.id, priority: todo.priority })}
-                    onDragOver={(e) => {
-                      if (draggedTodo) {
-                        e.preventDefault();
-                        setDragOverTodoId(todo.id);
-                      }
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      handleDropOnPersonalTodo(todo);
-                    }}
-                    onDragEnd={() => {
-                      setDraggedTodo(null);
-                      setDragOverTodoId(null);
-                    }}
-                    className={`bg-white rounded-2xl p-3.5 shadow-xs border transition-all flex items-center justify-between gap-3 ${
-                      isDragTarget
-                        ? 'border-[#5CA6CE] ring-2 ring-[#5CA6CE]/30 scale-[1.01]'
-                        : draggedTodo?.id === todo.id
-                          ? 'opacity-50 border-slate-300'
-                          : 'border-slate-200/90 hover:shadow-sm'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <div
-                        className="mt-0.5 text-slate-300 hover:text-slate-500 cursor-grab active:cursor-grabbing shrink-0"
-                        title="Ziehen zum Umsortieren"
-                      >
-                        <GripVertical className="h-4 w-4" />
-                      </div>
-
-                      <span className="mt-0.5 text-[11px] font-extrabold text-slate-400 w-4 text-right shrink-0">
-                        {idx + 1}.
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => handleCompleteTodo(todo)}
-                        className="mt-0.5 h-5 w-5 rounded-lg border-2 border-[#74956C] bg-white hover:bg-[#74956C]/15 flex items-center justify-center shrink-0 transition-colors"
-                        title="Als erledigt abhaken & entfernen"
-                      />
-
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {cat && (
-                            <span
-                              className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
-                              style={{ backgroundColor: cat.color_hex }}
-                            >
-                              {cat.name}
-                            </span>
-                          )}
-                          {todo.due_date && (
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                isOverdue
-                                  ? 'bg-rose-100 text-rose-800'
-                                  : 'bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              <Calendar className="h-3 w-3" />
-                              {new Intl.DateTimeFormat('de-CH', {
-                                day: '2-digit',
-                                month: '2-digit',
-                              }).format(new Date(`${todo.due_date}T12:00:00`))}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="font-extrabold text-sm text-[#1E293B] leading-snug">
-                          {todo.title}
-                        </h3>
-                        {todo.notes && <p className="text-xs text-slate-600">{todo.notes}</p>}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      {personalListTodos.length > 1 && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => handleMovePersonal(todo, -1)}
-                            className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-25 rounded-lg sm:hidden"
-                            title="Nach oben"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === personalListTodos.length - 1}
-                            onClick={() => handleMovePersonal(todo, 1)}
-                            className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-25 rounded-lg sm:hidden"
-                            title="Nach unten"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => startEditingTodo(todo)}
-                        className="p-1.5 text-slate-400 hover:text-[#5CA6CE] hover:bg-sky-50 rounded-lg"
-                        title="Bearbeiten / zu Familie verschieben"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteTodo(todo.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
-                        title="Löschen"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Optional Section: Assigned Family & Recurring ToDos */}
-          {includeFamilyInPersonal && (
-            <div className="space-y-2 pt-2">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 px-1 flex items-center gap-1.5">
-                <Home className="h-3.5 w-3.5 text-[#74956C]" />
-                Zugewiesene Familien- &amp; regelmässige ToDos ({assignedFamilyAndRecurringTodos.length})
-              </h3>
-              {assignedFamilyAndRecurringTodos.length === 0 ? (
-                <p className="text-xs text-slate-500 italic bg-white p-4 rounded-2xl border border-slate-200">
-                  Aktuell keine Familien- oder regelmässigen ToDos direkt {activePersonalMember.display_name} zugewiesen.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {assignedFamilyAndRecurringTodos.map((todo) => {
-                    const cat = todo.category_slug
-                      ? todoCategories.find((c) => c.slug === todo.category_slug)
-                      : null;
-                    const recurrenceLabel = getRecurrenceLabel(todo.recurrence_interval);
-                    return (
-                      <div
-                        key={todo.id}
-                        className="bg-white rounded-2xl p-3 shadow-xs border border-slate-200/90 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => handleCompleteTodo(todo)}
-                            className="mt-0.5 h-5 w-5 rounded-lg border-2 border-[#74956C] bg-white hover:bg-[#74956C]/15 flex items-center justify-center shrink-0"
-                          />
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                                🏠 Familie
-                              </span>
-                              {cat && (
-                                <span
-                                  className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
-                                  style={{ backgroundColor: cat.color_hex }}
-                                >
-                                  {cat.name}
-                                </span>
-                              )}
-                              {recurrenceLabel && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#74956C]/15 text-[#3b5236]">
-                                  <Repeat className="h-2.5 w-2.5" />
-                                  {recurrenceLabel}
-                                </span>
-                              )}
-                              {todo.due_date && (
-                                <span className="text-[10px] font-bold text-slate-500">
-                                  Fällig:{' '}
-                                  {new Intl.DateTimeFormat('de-CH', {
-                                    day: '2-digit',
-                                    month: '2-digit',
-                                  }).format(new Date(`${todo.due_date}T12:00:00`))}
-                                </span>
-                              )}
-                            </div>
-                            <p className="font-extrabold text-sm text-[#1E293B] truncate">
-                              {todo.title}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => startEditingTodo(todo)}
-                          className="p-1.5 text-slate-400 hover:text-[#5CA6CE] rounded-lg shrink-0"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        <PersonalTodoList
+          member={activePersonalMember}
+          personalTodos={personalListTodos}
+          assignedFamilyTodos={assignedFamilyAndRecurringTodos}
+          includeFamilyInPersonal={includeFamilyInPersonal}
+          onToggleIncludeFamily={() => setIncludeFamilyInPersonal((prev) => !prev)}
+          todayIso={todayIso}
+          todoCategories={todoCategories}
+          editingTodoId={editingTodoId}
+          renderEditCard={renderEditCard}
+          onComplete={handleCompleteTodo}
+          onStartEdit={(t) => setEditingTodoId(t.id)}
+          onDelete={deleteTodo}
+          onReorderPersonal={reorderPersonalTodos}
+        />
       ) : (
-        /* ==================== FAMILY & RECURRING VIEWS ==================== */
         <>
-          {/* Filter Bar: Prominent Assignee Filter Pills + Category Filter Pills */}
-          <div className="bg-white px-3.5 py-2.5 rounded-2xl shadow-xs border border-slate-200/90 space-y-2">
-            {/* Row 1: Filter by Assigned Person */}
+          {/* Filter Bar */}
+          <div className="bg-white px-3.5 py-2.5 rounded-2xl shadow-2xs border border-slate-200 space-y-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">
                 Zuweisung:
@@ -1170,7 +650,7 @@ export default function TodosPage() {
                 onClick={() => setFilterAssignee('all')}
                 className={`px-2.5 py-1 rounded-xl text-xs font-extrabold transition-colors ${
                   filterAssignee === 'all'
-                    ? 'bg-[#1E293B] text-white shadow-2xs'
+                    ? 'bg-[#5C5A52] text-white shadow-2xs'
                     : 'bg-[#F4F7F5] text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -1189,7 +669,7 @@ export default function TodosPage() {
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-extrabold transition-colors ${
                       isSelected
                         ? 'text-white shadow-2xs'
-                        : 'bg-[#F4F7F5] text-slate-700 hover:bg-slate-200/70'
+                        : 'bg-[#F4F7F5] text-slate-700 hover:bg-slate-200'
                     }`}
                     style={isSelected ? { backgroundColor: m.color_hex } : undefined}
                   >
@@ -1208,7 +688,7 @@ export default function TodosPage() {
                 onClick={() => setFilterAssignee('unassigned')}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold transition-colors ${
                   filterAssignee === 'unassigned'
-                    ? 'bg-amber-600 text-white shadow-2xs'
+                    ? 'bg-[#C6923A] text-white shadow-2xs'
                     : 'bg-[#F4F7F5] text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -1225,73 +705,80 @@ export default function TodosPage() {
               </button>
             </div>
 
-            {/* Row 2: Filter by Category */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-100">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">
-                Kategorie:
-              </span>
-              <button
-                type="button"
-                onClick={() => setFilterCategory('all')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                  filterCategory === 'all' ? 'bg-[#1E293B] text-white' : 'bg-[#F4F7F5] text-slate-600'
-                }`}
-              >
-                Alle
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterCategory('none')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                  filterCategory === 'none' ? 'bg-slate-700 text-white' : 'bg-[#F4F7F5] text-slate-600'
-                }`}
-              >
-                Ohne Kategorie
-              </button>
-              {todoCategories.map((cat) => (
-                <div key={cat.id} className="inline-flex items-center">
-                  <button
-                    type="button"
-                    onClick={() => setFilterCategory(cat.slug)}
-                    className={`px-2.5 py-1 text-xs font-bold transition-colors flex items-center gap-1.5 ${
-                      cat.is_default ? 'rounded-lg' : 'rounded-l-lg'
-                    } ${
-                      filterCategory === cat.slug
-                        ? 'text-white shadow-2xs'
-                        : 'bg-[#F4F7F5] text-slate-700'
-                    }`}
-                    style={filterCategory === cat.slug ? { backgroundColor: cat.color_hex } : undefined}
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{
-                        backgroundColor: filterCategory === cat.slug ? '#FFFFFF' : cat.color_hex,
-                      }}
-                    />
-                    {cat.name}
-                  </button>
-                  {!cat.is_default && (
+            {activeView === 'family' && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-100">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mr-1">
+                  Kategorie:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFilterCategory('all')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                    filterCategory === 'all'
+                      ? 'bg-[#5C5A52] text-white'
+                      : 'bg-[#F4F7F5] text-slate-600'
+                  }`}
+                >
+                  Alle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterCategory('none')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                    filterCategory === 'none'
+                      ? 'bg-[#5C5A52] text-white'
+                      : 'bg-[#F4F7F5] text-slate-600'
+                  }`}
+                >
+                  Ohne Kategorie
+                </button>
+                {todoCategories.map((cat) => (
+                  <div key={cat.id} className="inline-flex items-center">
                     <button
                       type="button"
-                      onClick={() => {
-                        if (filterCategory === cat.slug) setFilterCategory('all');
-                        deleteTodoCategory(cat.id);
-                      }}
-                      className="px-1.5 py-1 rounded-r-lg bg-[#F4F7F5] hover:bg-rose-100 text-slate-400 hover:text-rose-600 border-l border-slate-200 transition-colors"
-                      title={`Eigene Kategorie „${cat.name}“ entfernen`}
+                      onClick={() => setFilterCategory(cat.slug)}
+                      className={`px-2.5 py-1 text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                        cat.is_default ? 'rounded-lg' : 'rounded-l-lg'
+                      } ${
+                        filterCategory === cat.slug
+                          ? 'text-white shadow-2xs'
+                          : 'bg-[#F4F7F5] text-slate-700'
+                      }`}
+                      style={
+                        filterCategory === cat.slug ? { backgroundColor: cat.color_hex } : undefined
+                      }
                     >
-                      <X className="h-3 w-3" />
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{
+                          backgroundColor: filterCategory === cat.slug ? '#FFFFFF' : cat.color_hex,
+                        }}
+                      />
+                      {cat.name}
                     </button>
-                  )}
-                </div>
-              ))}
-            </div>
+                    {!cat.is_default && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (filterCategory === cat.slug) setFilterCategory('all');
+                          deleteTodoCategory(cat.id);
+                        }}
+                        className="px-1.5 py-1 rounded-r-lg bg-[#F4F7F5] hover:bg-rose-100 text-slate-400 hover:text-rose-600 border-l border-slate-200 transition-colors"
+                        title={`Eigene Kategorie „${cat.name}“ entfernen`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Open Family (by Priority) OR Recurring ToDos (by Periodicity: weekly -> yearly) */}
+          {/* Empty State / Recurring List / Family Priority List */}
           {filteredFamilyTodos.length === 0 ? (
             <div className="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300">
-              <CheckSquare className="h-9 w-9 text-[#74956C] mx-auto mb-2" />
+              <CheckSquare className="h-9 w-9 text-slate-400 mx-auto mb-2" />
               <p className="font-bold text-sm text-[#1E293B]">
                 {activeView === 'recurring'
                   ? 'Noch keine regelmässigen ToDos angelegt.'
@@ -1299,123 +786,17 @@ export default function TodosPage() {
               </p>
             </div>
           ) : activeView === 'recurring' ? (
-            <div className="space-y-4">
-              {groupedByRecurrence.map(({ interval, label, items }) => {
-                if (items.length === 0) return null;
-                return (
-                  <div key={interval} className="space-y-2">
-                    <div className="flex items-center justify-between px-1">
-                      <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#3b5236] flex items-center gap-1.5">
-                        <Repeat className="h-3.5 w-3.5 text-[#74956C]" />
-                        {label} ({items.length})
-                      </h2>
-                    </div>
-
-                    <div className="space-y-2">
-                      {items.map((todo) => {
-                        if (editingTodoId === todo.id) return renderEditForm(todo);
-
-                        const cat = todo.category_slug
-                          ? todoCategories.find((c) => c.slug === todo.category_slug)
-                          : null;
-                        const assignedMember = todo.assigned_member_id
-                          ? assignableMembers.find((m) => m.id === todo.assigned_member_id)
-                          : null;
-                        const isOverdue = Boolean(todo.due_date && todo.due_date < todayIso);
-                        const isDueToday = Boolean(todo.due_date && todo.due_date === todayIso);
-
-                        return (
-                          <div
-                            key={todo.id}
-                            className="bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                          >
-                            <div className="flex items-start gap-2.5 min-w-0">
-                              <button
-                                type="button"
-                                onClick={() => handleCompleteTodo(todo)}
-                                className="mt-0.5 h-5 w-5 rounded-lg border-2 border-[#74956C] bg-white hover:bg-[#74956C]/15 flex items-center justify-center shrink-0 transition-colors"
-                                title={`Als erledigt abhaken (nächste Fälligkeit: ${label})`}
-                              />
-
-                              <div className="space-y-1 min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {cat && (
-                                    <span
-                                      className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
-                                      style={{ backgroundColor: cat.color_hex }}
-                                    >
-                                      {cat.name}
-                                    </span>
-                                  )}
-                                  {todo.due_date && (
-                                    <span
-                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                        isOverdue
-                                          ? 'bg-rose-100 text-rose-800'
-                                          : isDueToday
-                                            ? 'bg-amber-100 text-amber-800'
-                                            : 'bg-slate-100 text-slate-600'
-                                      }`}
-                                    >
-                                      <Calendar className="h-3 w-3" />
-                                      {isOverdue
-                                        ? 'Überfällig: '
-                                        : isDueToday
-                                          ? 'Heute fällig: '
-                                          : 'Nächste Fälligkeit: '}
-                                      {new Intl.DateTimeFormat('de-CH', {
-                                        day: '2-digit',
-                                        month: '2-digit',
-                                        year: 'numeric',
-                                      }).format(new Date(`${todo.due_date}T12:00:00`))}
-                                    </span>
-                                  )}
-                                  {assignedMember && (
-                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600">
-                                      <span
-                                        className="h-2.5 w-2.5 rounded-full"
-                                        style={{ backgroundColor: assignedMember.color_hex }}
-                                      />
-                                      {assignedMember.display_name}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <h3 className="font-extrabold text-sm text-[#1E293B] leading-snug">
-                                  {todo.title}
-                                </h3>
-                                {todo.notes && (
-                                  <p className="text-xs text-slate-600">{todo.notes}</p>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center justify-end gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => startEditingTodo(todo)}
-                                className="p-1.5 text-slate-400 hover:text-[#5CA6CE] hover:bg-sky-50 rounded-lg"
-                                title="Bearbeiten"
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => deleteTodo(todo.id)}
-                                className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
-                                title="Löschen"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <RecurringTodoList
+              groups={groupedByRecurrence}
+              todayIso={todayIso}
+              todoCategories={todoCategories}
+              assignableMembers={assignableMembers}
+              editingTodoId={editingTodoId}
+              renderEditCard={renderEditCard}
+              onComplete={handleCompleteTodo}
+              onStartEdit={(t) => setEditingTodoId(t.id)}
+              onDelete={deleteTodo}
+            />
           ) : (
             <div className="space-y-4">
               {groupedByPriority.map(({ priority: groupPrio, items }) => {
@@ -1439,7 +820,7 @@ export default function TodosPage() {
 
                     <div className="space-y-2">
                       {items.map((todo, idx) => {
-                        if (editingTodoId === todo.id) return renderEditForm(todo);
+                        if (editingTodoId === todo.id) return renderEditCard(todo);
 
                         const cat = todo.category_slug
                           ? todoCategories.find((c) => c.slug === todo.category_slug)
@@ -1478,12 +859,12 @@ export default function TodosPage() {
                               setDraggedTodo(null);
                               setDragOverTodoId(null);
                             }}
-                            className={`bg-white rounded-2xl p-3.5 shadow-xs border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            className={`bg-white rounded-2xl p-3.5 shadow-2xs border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                               isDragTarget
-                                ? 'border-[#5CA6CE] ring-2 ring-[#5CA6CE]/30 scale-[1.01]'
+                                ? 'border-[#5C5A52] ring-2 ring-[#5C5A52]/25 scale-[1.01]'
                                 : draggedTodo?.id === todo.id
                                   ? 'opacity-50 border-slate-300'
-                                  : 'border-slate-200/90 hover:shadow-sm'
+                                  : 'border-slate-200 hover:shadow-xs'
                             }`}
                           >
                             <div className="flex items-start gap-2.5 min-w-0">
@@ -1497,7 +878,7 @@ export default function TodosPage() {
                               <button
                                 type="button"
                                 onClick={() => handleCompleteTodo(todo)}
-                                className="mt-0.5 h-5 w-5 rounded-lg border-2 border-[#74956C] bg-white hover:bg-[#74956C]/15 flex items-center justify-center shrink-0 transition-colors"
+                                className="mt-0.5 h-5 w-5 rounded-lg border-2 border-[#5C5A52] bg-white hover:bg-slate-200 flex items-center justify-center shrink-0 transition-colors"
                                 title={
                                   recurrenceLabel
                                     ? `Als erledigt abhaken (nächste Fälligkeit: ${recurrenceLabel})`
@@ -1517,7 +898,7 @@ export default function TodosPage() {
                                   )}
 
                                   {recurrenceLabel && (
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#74956C]/15 text-[#3b5236] border border-[#74956C]/30">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border border-slate-300 text-slate-600">
                                       <Repeat className="h-2.5 w-2.5" />
                                       {recurrenceLabel}
                                     </span>
@@ -1531,10 +912,10 @@ export default function TodosPage() {
 
                                   {todo.due_date && (
                                     <span
-                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                                         isOverdue
-                                          ? 'bg-rose-100 text-rose-800'
-                                          : 'bg-slate-100 text-slate-600'
+                                          ? 'bg-rose-50 border-rose-200 text-rose-700'
+                                          : 'bg-transparent border-slate-200 text-slate-600'
                                       }`}
                                     >
                                       {isOverdue ? (
@@ -1554,7 +935,6 @@ export default function TodosPage() {
                                 <h3 className="font-extrabold text-sm text-[#1E293B] leading-snug">
                                   {todo.title}
                                 </h3>
-
                                 {todo.notes && (
                                   <p className="text-xs text-slate-600">{todo.notes}</p>
                                 )}
@@ -1570,7 +950,7 @@ export default function TodosPage() {
                                   }
                                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold border transition-colors ${
                                     assignedMember
-                                      ? 'bg-[#F4F7F5] border-slate-200 hover:border-[#5CA6CE] text-[#1E293B]'
+                                      ? 'bg-[#F4F7F5] border-slate-200 hover:border-slate-400 text-[#1E293B]'
                                       : 'bg-amber-50 border-amber-300 hover:bg-amber-100 text-amber-900'
                                   }`}
                                   title="Klicken, um Zuständigkeit zu wechseln"
@@ -1611,7 +991,7 @@ export default function TodosPage() {
                                           }}
                                           className={`w-full px-2.5 py-1.5 text-left text-xs font-bold flex items-center justify-between hover:bg-slate-50 ${
                                             isSelected
-                                              ? 'bg-[#74956C]/10 text-[#1E293B]'
+                                              ? 'bg-[#F4F7F5] text-[#1E293B]'
                                               : 'text-slate-700'
                                           }`}
                                         >
@@ -1624,9 +1004,7 @@ export default function TodosPage() {
                                             </span>
                                             {m.display_name}
                                           </span>
-                                          {isSelected && (
-                                            <Check className="h-3.5 w-3.5 text-[#74956C]" />
-                                          )}
+                                          {isSelected && <Check className="h-3.5 w-3.5" />}
                                         </button>
                                       );
                                     })}
@@ -1681,8 +1059,8 @@ export default function TodosPage() {
                                 <CreatorBadge memberId={todo.created_by_member_id} showName={false} />
                                 <button
                                   type="button"
-                                  onClick={() => startEditingTodo(todo)}
-                                  className="p-1.5 text-slate-400 hover:text-[#5CA6CE] hover:bg-sky-50 rounded-lg"
+                                  onClick={() => setEditingTodoId(todo.id)}
+                                  className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"
                                   title="Bearbeiten"
                                 >
                                   <Pencil className="h-4 w-4" />

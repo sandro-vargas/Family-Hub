@@ -1,4 +1,3 @@
-export type CookingMethod = 'standard' | 'thermomix' | 'both';
 export type MemberRole = 'adult' | 'child' | 'kiosk';
 export type EventCategory =
   | 'family'
@@ -20,7 +19,6 @@ export type TodoRecurrence =
   | 'semiannual'
   | 'yearly';
 export type LeisureAudience = 'family' | 'couple' | 'both';
-export type MealSlotType = 'lunch' | 'dinner' | 'other';
 export type LeisureCategory =
   | 'outdoor'
   | 'indoor'
@@ -31,7 +29,6 @@ export type LeisureCategory =
 export interface Household {
   id: string;
   name: string;
-  default_portions: number;
   weather_lat: number;
   weather_lon: number;
   weather_location_name: string;
@@ -80,72 +77,6 @@ export interface CalendarEvent {
   created_by_member_id: string;
   created_at: string;
   updated_at?: string;
-}
-
-export interface ThermomixStep {
-  step_number: number;
-  title: string;
-  instruction: string;
-  time_setting?: string;   // z.B. "5 Min."
-  temp_setting?: string;   // z.B. "100 °C" oder "Varoma"
-  speed_setting?: string;  // z.B. "Stufe 2, Linkslauf"
-}
-
-export interface RecipeIngredient {
-  id: string;
-  recipe_id: string;
-  name: string;
-  normalized_name: string;
-  quantity: number | null;
-  unit: string | null;
-  store_category_slug: string;
-  is_pantry_staple: boolean;
-}
-
-export interface Recipe {
-  id: string;
-  household_id: string;
-  title: string;
-  description?: string | null;
-  base_portions: number;
-  prep_time_minutes?: number | null;
-  cooking_method: CookingMethod;
-  instructions: string[];
-  thermomix_steps?: ThermomixStep[];
-  cookidoo_recipe_url?: string | null;
-  tags: string[];
-  is_favorite: boolean;
-  ingredients: RecipeIngredient[];
-  created_by_member_id: string;
-  created_at: string;
-}
-
-export interface MealWish {
-  id: string;
-  household_id: string;
-  title: string;
-  notes?: string | null;
-  preferred_cooking_method: 'standard' | 'thermomix';
-  linked_recipe_id?: string | null;
-  is_fulfilled: boolean;
-  created_by_member_id: string;
-  created_at: string;
-}
-
-export interface MealPlan {
-  id: string;
-  household_id: string;
-  planned_date: string; // YYYY-MM-DD
-  slot_type: MealSlotType;
-  custom_title: string;
-  recipe_id?: string | null;
-  portions: number;
-  includes_next_day_lunch: boolean;
-  cooking_method: 'standard' | 'thermomix';
-  cookidoo_url?: string | null;
-  notes?: string | null;
-  created_by_member_id: string;
-  created_at: string;
 }
 
 export interface ShoppingItem {

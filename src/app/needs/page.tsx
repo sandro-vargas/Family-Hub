@@ -11,11 +11,10 @@ import {
   Pencil,
   X,
   ArrowDownWideNarrow,
-  RotateCcw,
-  CheckCircle2,
 } from 'lucide-react';
 import { useFamily } from '@/context/family-context';
 import { CreatorBadge } from '@/components/creator-badge';
+import { UndoBanner } from '@/components/undo-banner';
 import { HouseholdNeed, NeedPriority } from '@/types/family';
 
 const PRIORITY_META: Record<
@@ -166,22 +165,14 @@ export default function HouseholdNeedsPage() {
     <div className="space-y-4">
       {/* 10s Undo Banner */}
       {lastCompletedNeed && (
-        <div className="bg-[#1E293B] text-white px-4 py-2.5 rounded-2xl shadow-md flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold min-w-0">
-            <CheckCircle2 className="h-4 w-4 text-[#74956C] shrink-0" />
-            <span className="truncate">
+        <UndoBanner
+          message={
+            <>
               Als besorgt entfernt: <strong>„{lastCompletedNeed.title}“</strong>
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleUndoNeed}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-[#1E293B] hover:bg-slate-100 text-xs font-extrabold shrink-0 transition-colors"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Rückgängig
-          </button>
-        </div>
+            </>
+          }
+          onUndo={handleUndoNeed}
+        />
       )}
       {/* Compact Header */}
       <div className="bg-white px-4 py-2.5 rounded-2xl shadow-xs border border-slate-200/90 flex flex-wrap items-center justify-between gap-2">

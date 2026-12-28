@@ -10,10 +10,8 @@ import {
   RefreshCw,
   Clock,
   CheckSquare,
-  Check,
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
   ShoppingCart,
   PackagePlus,
   Repeat,
@@ -23,6 +21,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { useFamily, getRecurrenceLabel } from '@/context/family-context';
+import { UndoBanner } from '@/components/undo-banner';
 import { CalendarEvent, TodoItem, WeatherData } from '@/types/family';
 import { MEMBER_TOCHTER_ID } from '@/lib/seed-data';
 
@@ -236,24 +235,14 @@ export default function HomeDashboardPage() {
     <div className="space-y-4">
       {/* 10s Undo Banner */}
       {undoState && (
-        <div className="bg-[#1E293B] text-white px-4 py-2.5 rounded-2xl shadow-md flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold min-w-0">
-            <Check className="h-4 w-4 text-[#74956C] shrink-0" />
-            <span className="truncate">
-              {undoState.nextDueDate
-                ? `Erledigt: „${undoState.previousTodo.title}“ (neu fällig: ${undoState.nextDueDate})`
-                : `Erledigt & entfernt: „${undoState.previousTodo.title}“`}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleUndoTodo}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-[#1E293B] hover:bg-slate-100 text-xs font-extrabold shrink-0 transition-colors"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Rückgängig
-          </button>
-        </div>
+        <UndoBanner
+          message={
+            undoState.nextDueDate
+              ? `Erledigt: „${undoState.previousTodo.title}“ (neu fällig: ${undoState.nextDueDate})`
+              : `Erledigt & entfernt: „${undoState.previousTodo.title}“`
+          }
+          onUndo={handleUndoTodo}
+        />
       )}
 
       {/* BLOCK 1: "Heute auf einen Blick" Header Bar (Calm Stil C) */}

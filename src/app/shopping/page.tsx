@@ -14,10 +14,10 @@ import {
   Pencil,
   X,
   Sparkles,
-  RotateCcw,
 } from 'lucide-react';
 import { useFamily, detectStoreCategorySlug } from '@/context/family-context';
 import { CreatorBadge } from '@/components/creator-badge';
+import { UndoBanner } from '@/components/undo-banner';
 import { VoiceInputButton } from '@/components/voice-input-button';
 import { ShoppingItem } from '@/types/family';
 
@@ -151,22 +151,14 @@ export default function ShoppingPage() {
     <div className="space-y-4">
       {/* 10s Undo Banner */}
       {lastCompletedItem && (
-        <div className="bg-[#1E293B] text-white px-4 py-2.5 rounded-2xl shadow-md flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold min-w-0">
-            <CheckCircle2 className="h-4 w-4 text-[#74956C] shrink-0" />
-            <span className="truncate">
-              Abgehakt & entfernt: <strong>„{lastCompletedItem.name}“</strong>
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleUndoShoppingItem}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-[#1E293B] hover:bg-slate-100 text-xs font-extrabold shrink-0 transition-colors"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Rückgängig
-          </button>
-        </div>
+        <UndoBanner
+          message={
+            <>
+              Abgehakt &amp; entfernt: <strong>„{lastCompletedItem.name}“</strong>
+            </>
+          }
+          onUndo={handleUndoShoppingItem}
+        />
       )}
 
       {/* Compact Page Header */}
