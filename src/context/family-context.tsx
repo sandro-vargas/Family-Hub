@@ -43,6 +43,7 @@ import {
 } from '@/lib/seed-data';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { normalizeIngredientName, detectStoreCategorySlug } from '@/lib/shopping-utils';
+import { executeDbMutation, flushOfflineQueue } from '@/lib/offline-queue';
 import {
   RECURRENCE_OPTIONS,
   getRecurrenceLabel,
@@ -105,6 +106,21 @@ interface FamilyContextValue {
   // Calendar Events & 2-Way Google Sync
   calendarEvents: CalendarEvent[];
   addCalendarEvent: (event: Omit<CalendarEvent, 'id' | 'household_id' | 'created_at' | 'created_by_member_id'>) => CalendarEvent;
+  updateCalendarEvent: (
+    id: string,
+    updates: Partial<
+      Pick<
+        CalendarEvent,
+        | 'title'
+        | 'description'
+        | 'location'
+        | 'start_at'
+        | 'end_at'
+        | 'is_all_day'
+        | 'assigned_member_ids'
+      >
+    >
+  ) => void;
   deleteCalendarEvent: (id: string) => void;
   googleSyncConfig: GoogleSyncConfig;
   updateGoogleSyncConfig: (partial: Partial<GoogleSyncConfig>) => void;
@@ -410,11 +426,16 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
 
       isFetchingSupabaseRef.current = true;
       try {
-        const [shopRes, todoRes, eventRes, needRes] = await Promise.all([
+        // Flush any queued offline mutations first; if still offline/pending, keep local state intact
+        const queueFlushed = await flushOfflineQueue(supabase);
+        if (!queueFlushed) return;
+
+        const [shopRes, todoRes, eventRes, needRes, ideaRes] = await Promise.all([
           supabase.from('shopping_items').select('*').order('created_at', { ascending: false }),
           supabase.from('todos').select('*').order('created_at', { ascending: false }),
           supabase.from('calendar_events').select('*').order('start_at', { ascending: true }),
           supabase.from('household_needs').select('*').order('created_at', { ascending: false }),
+          supabase.from('leisure_ideas').select('*').order('created_at', { ascending: false }),
         ]);
 
         if (!shopRes.error && Array.isArray(shopRes.data)) {
@@ -452,6 +473,12 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
             setHouseholdNeeds(needRes.data as HouseholdNeed[]);
           } else {
             await supabase.from('household_needs').insert(INITIAL_HOUSEHOLD_NEEDS);
+          }
+        }
+
+        if (!ideaRes.error && Array.isArray(ideaRes.data)) {
+          if (ideaRes.data.length > 0 || !allowInitialSeed) {
+            setLeisureIdeas(ideaRes.data as LeisureIdea[]);
           }
         }
       } catch (err) {
@@ -745,7 +772,12 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (isLiveSupabase) {
         const supabase = createClient();
         if (supabase) {
-          safeDb(supabase.from('shopping_items').delete().eq('id', id), 'complete+delete shopping_item');
+          void executeDbMutation(supabase, {
+            table: 'shopping_items',
+            op: 'delete',
+            matchCol: 'id',
+            matchVal: id,
+          });
         }
       }
       return target;
@@ -761,7 +793,11 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (isLiveSupabase) {
         const supabase = createClient();
         if (supabase) {
-          safeDb(supabase.from('shopping_items').upsert(restored), 'restore shopping_item');
+          void executeDbMutation(supabase, {
+            table: 'shopping_items',
+            op: 'upsert',
+            payload: restored,
+          });
         }
       }
     },
@@ -798,13 +834,67 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (isLiveSupabase) {
         const supabase = createClient();
         if (supabase) {
-          safeDb(supabase.from('calendar_events').insert(newEvent), 'insert calendar_event');
+          void executeDbMutation(supabase, {
+            table: 'calendar_events',
+            op: 'insert',
+            payload: newEvent,
+          });
         }
       }
 
       return newEvent;
     },
     [activeMember.id, household.id, isLiveSupabase]
+  );
+
+  const updateCalendarEvent = useCallback(
+    (
+      id: string,
+      updates: Partial<
+        Pick<
+          CalendarEvent,
+          | 'title'
+          | 'description'
+          | 'location'
+          | 'start_at'
+          | 'end_at'
+          | 'is_all_day'
+          | 'assigned_member_ids'
+        >
+      >
+    ) => {
+      const nowIso = new Date().toISOString();
+      const dbUpdates = {
+        ...updates,
+        ...(updates.title !== undefined ? { title: updates.title.trim() } : {}),
+        ...(updates.location !== undefined ? { location: updates.location?.trim() || null } : {}),
+        ...(updates.description !== undefined
+          ? { description: updates.description?.trim() || null }
+          : {}),
+        sync_status: 'pending' as const,
+        updated_at: nowIso,
+      };
+
+      setCalendarEvents((prev) =>
+        prev
+          .map((ev) => (ev.id === id ? { ...ev, ...dbUpdates } : ev))
+          .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime())
+      );
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          void executeDbMutation(supabase, {
+            table: 'calendar_events',
+            op: 'update',
+            payload: dbUpdates,
+            matchCol: 'id',
+            matchVal: id,
+          });
+        }
+      }
+    },
+    [isLiveSupabase]
   );
 
   const deleteCalendarEvent = useCallback((id: string) => {
@@ -910,7 +1000,11 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (isLiveSupabase) {
         const supabase = createClient();
         if (supabase) {
-          safeDb(supabase.from('todos').insert(newTodo), 'insert todo');
+          void executeDbMutation(supabase, {
+            table: 'todos',
+            op: 'insert',
+            payload: newTodo,
+          });
         }
       }
 
@@ -1005,7 +1099,12 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (isLiveSupabase) {
         const supabase = createClient();
         if (supabase) {
-          safeDb(supabase.from('todos').delete().eq('id', id), 'complete+delete todo');
+          void executeDbMutation(supabase, {
+            table: 'todos',
+            op: 'delete',
+            matchCol: 'id',
+            matchVal: id,
+          });
         }
       }
 
@@ -1459,7 +1558,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     [isLiveSupabase]
   );
 
-  // Leisure Bucket List
+  // Leisure Bucket List (with Supabase sync)
   const addLeisureIdea = useCallback(
     (input: {
       title: string;
@@ -1480,13 +1579,39 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         created_at: new Date().toISOString(),
       };
       setLeisureIdeas((prev) => [newIdea, ...prev]);
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          void executeDbMutation(supabase, {
+            table: 'leisure_ideas',
+            op: 'insert',
+            payload: { ...newIdea, household_id: household.id },
+          });
+        }
+      }
     },
-    []
+    [household.id, isLiveSupabase]
   );
 
-  const deleteLeisureIdea = useCallback((id: string) => {
-    setLeisureIdeas((prev) => prev.filter((idea) => idea.id !== id));
-  }, []);
+  const deleteLeisureIdea = useCallback(
+    (id: string) => {
+      setLeisureIdeas((prev) => prev.filter((idea) => idea.id !== id));
+
+      if (isLiveSupabase) {
+        const supabase = createClient();
+        if (supabase) {
+          void executeDbMutation(supabase, {
+            table: 'leisure_ideas',
+            op: 'delete',
+            matchCol: 'id',
+            matchVal: id,
+          });
+        }
+      }
+    },
+    [isLiveSupabase]
+  );
 
   // iPad Kiosk Adult Profile Prompt (2-min session)
   const runWithKioskActor = useCallback(
@@ -1547,6 +1672,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         clearCheckedShoppingItems,
         calendarEvents,
         addCalendarEvent,
+        updateCalendarEvent,
         deleteCalendarEvent,
         googleSyncConfig,
         updateGoogleSyncConfig,

@@ -5,11 +5,11 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Family Hub',
     short_name: 'Family Hub',
     description:
-      'Gemeinsame Familien-Applikation für Termine, Essensplanung (inkl. Thermomix & Gemini KI), Einkaufsliste und Galaxus Haushaltsbedarf.',
+      'Gemeinsame Familien-Applikation für Termine, Einkaufsliste, Haushaltsbedarf, ToDos und Freizeitplanung.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#F7F8F6',
-    theme_color: '#74956C',
+    background_color: '#F3F2EF',
+    theme_color: '#5C5A52',
     orientation: 'any',
     icons: [
       {

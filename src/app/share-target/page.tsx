@@ -63,7 +63,7 @@ function ShareTargetReceiver() {
 
   return (
     <div className="max-w-lg mx-auto bg-white rounded-3xl shadow-lg border border-slate-200 overflow-hidden mt-4">
-      <div className="bg-gradient-to-r from-[#74956C] to-[#5CA6CE] text-white px-6 py-4 flex items-center gap-3">
+      <div className="bg-[#5C5A52] text-white px-6 py-4 flex items-center gap-3">
         <div className="h-9 w-9 rounded-xl bg-white/20 flex items-center justify-center">
           <Share2 className="h-5 w-5 text-white" />
         </div>
@@ -78,7 +78,7 @@ function ShareTargetReceiver() {
       <div className="p-6 space-y-4">
         {loading ? (
           <div className="flex items-center justify-center py-8 gap-2 text-sm text-slate-600">
-            <Loader2 className="h-5 w-5 animate-spin text-[#5CA6CE]" />
+            <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
             Lese Produktbild & Titel von Galaxus...
           </div>
         ) : (
@@ -108,7 +108,7 @@ function ShareTargetReceiver() {
 
             {productUrl && (
               <div className="text-xs text-slate-600 flex items-center gap-1.5 truncate">
-                <ExternalLink className="h-3.5 w-3.5 text-[#5CA6CE] shrink-0" />
+                <ExternalLink className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                 <span className="truncate">{productUrl}</span>
               </div>
             )}

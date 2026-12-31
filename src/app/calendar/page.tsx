@@ -15,6 +15,8 @@ import {
   ChevronRight,
   List,
   Calendar as CalendarIcon,
+  Pencil,
+  X,
 } from 'lucide-react';
 import { useFamily } from '@/context/family-context';
 import { CreatorBadge } from '@/components/creator-badge';
@@ -46,6 +48,7 @@ export default function CalendarPage() {
   const {
     calendarEvents,
     addCalendarEvent,
+    updateCalendarEvent,
     deleteCalendarEvent,
     members,
     getMemberById,
@@ -66,7 +69,8 @@ export default function CalendarPage() {
   const [selectedDayIso, setSelectedDayIso] = useState<string>(todayIso);
   const [viewMode, setViewMode] = useState<'calendar' | 'agenda'>('calendar');
 
-  // New Event Form State (No manual category selector; 15-min time steps; auto +1h)
+  // New / Edit Event Form State (No manual category selector; 15-min time steps; auto +1h)
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [dateStr, setDateStr] = useState(todayIso);
   const [startTime, setStartTime] = useState('10:00');
@@ -138,6 +142,41 @@ export default function CalendarPage() {
     setSelectedDayIso(todayIso);
   };
 
+  const startEditingEvent = (ev: CalendarEvent) => {
+    setEditingEventId(ev.id);
+    setTitle(ev.title);
+    setDateStr(ev.start_at.slice(0, 10));
+    if (ev.is_all_day) {
+      setIsAllDay(true);
+      setStartTime('10:00');
+      setEndTime('11:00');
+    } else {
+      setIsAllDay(false);
+      const startD = new Date(ev.start_at);
+      const endD = new Date(ev.end_at);
+      const snap15 = (d: Date) => {
+        const mins = Math.round(d.getMinutes() / 15) * 15;
+        const h = mins === 60 ? Math.min(23, d.getHours() + 1) : d.getHours();
+        const m = mins === 60 ? 0 : mins;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      };
+      setStartTime(snap15(startD));
+      setEndTime(snap15(endD));
+    }
+    setLocation(ev.location || '');
+    setDescription(ev.description || '');
+    setAssignedIds(ev.assigned_member_ids.length > 0 ? ev.assigned_member_ids : [members[0]?.id || '']);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cancelEditingEvent = () => {
+    setEditingEventId(null);
+    setTitle('');
+    setLocation('');
+    setDescription('');
+    setIsAllDay(false);
+  };
+
   const handleAddEvent = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
@@ -150,16 +189,29 @@ export default function CalendarPage() {
       : new Date(`${dateStr}T${endTime}:00`).toISOString();
 
     runWithKioskActor(() => {
-      addCalendarEvent({
-        title: title.trim(),
-        description: description.trim() || null,
-        location: location.trim() || null,
-        start_at: startIso,
-        end_at: endIso,
-        is_all_day: isAllDay,
-        assigned_member_ids: assignedIds.length > 0 ? assignedIds : [members[0].id],
-        category: 'family',
-      });
+      if (editingEventId) {
+        updateCalendarEvent(editingEventId, {
+          title: title.trim(),
+          description: description.trim() || null,
+          location: location.trim() || null,
+          start_at: startIso,
+          end_at: endIso,
+          is_all_day: isAllDay,
+          assigned_member_ids: assignedIds.length > 0 ? assignedIds : [members[0].id],
+        });
+        setEditingEventId(null);
+      } else {
+        addCalendarEvent({
+          title: title.trim(),
+          description: description.trim() || null,
+          location: location.trim() || null,
+          start_at: startIso,
+          end_at: endIso,
+          is_all_day: isAllDay,
+          assigned_member_ids: assignedIds.length > 0 ? assignedIds : [members[0].id],
+          category: 'family',
+        });
+      }
 
       setTitle('');
       setLocation('');
@@ -360,15 +412,33 @@ export default function CalendarPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left 4 Columns: New Event Form */}
+        {/* Left 4 Columns: New / Edit Event Form */}
         <form
           onSubmit={handleAddEvent}
-          className="lg:col-span-4 bg-white p-4 rounded-2xl shadow-xs border border-slate-200/90 space-y-3.5 h-fit"
+          className={`lg:col-span-4 bg-white p-4 rounded-2xl shadow-xs space-y-3.5 h-fit border ${
+            editingEventId ? 'border-2 border-[#5C5A52]' : 'border-slate-200/90'
+          }`}
         >
-          <h2 className="font-extrabold text-sm sm:text-base text-[#1E293B] flex items-center gap-2">
-            <Plus className="h-4 w-4 text-[#74956C]" />
-            Neuen Termin eintragen
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-extrabold text-sm sm:text-base text-[#1E293B] flex items-center gap-2">
+              {editingEventId ? (
+                <Pencil className="h-4 w-4 text-slate-600" />
+              ) : (
+                <Plus className="h-4 w-4 text-[#74956C]" />
+              )}
+              {editingEventId ? 'Termin bearbeiten' : 'Neuen Termin eintragen'}
+            </h2>
+            {editingEventId && (
+              <button
+                type="button"
+                onClick={cancelEditingEvent}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+                title="Bearbeitung abbrechen"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
 
           <div>
             <label className="text-xs font-bold text-slate-600 block mb-1">Termin-Titel</label>
@@ -489,12 +559,23 @@ export default function CalendarPage() {
             />
           </div>
 
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-xl bg-[#74956C] hover:bg-[#618059] text-white font-bold text-sm shadow-xs transition-colors"
-          >
-            Termin speichern
-          </button>
+          <div className="flex items-center gap-2">
+            {editingEventId && (
+              <button
+                type="button"
+                onClick={cancelEditingEvent}
+                className="px-3.5 py-2.5 rounded-xl bg-slate-200 text-slate-700 font-bold text-sm transition-colors"
+              >
+                Abbrechen
+              </button>
+            )}
+            <button
+              type="submit"
+              className="flex-1 py-2.5 rounded-xl bg-[#74956C] hover:bg-[#618059] text-white font-bold text-sm shadow-xs transition-colors"
+            >
+              {editingEventId ? 'Änderungen speichern' : 'Termin speichern'}
+            </button>
+          </div>
 
           {/* Color Legend */}
           <div className="pt-2 border-t border-slate-100 space-y-1.5 text-[11px] text-slate-600">
@@ -729,14 +810,24 @@ export default function CalendarPage() {
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => deleteCalendarEvent(ev.id)}
-                            className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg shrink-0"
-                            title="Termin löschen"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => startEditingEvent(ev)}
+                              className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
+                              title="Termin bearbeiten"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteCalendarEvent(ev.id)}
+                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
+                              title="Termin löschen"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
@@ -816,13 +907,24 @@ export default function CalendarPage() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => deleteCalendarEvent(ev.id)}
-                      className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg shrink-0"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEditingEvent(ev)}
+                        className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
+                        title="Termin bearbeiten"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteCalendarEvent(ev.id)}
+                        className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
+                        title="Termin löschen"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                 );
               })}

@@ -4,9 +4,9 @@ import { FamilyProvider } from '@/context/family-context';
 import { AppShell } from '@/components/app-shell';
 
 export const metadata: Metadata = {
-  title: 'Family Hub | 8624 Grüt (ZH)',
+  title: 'Family Hub',
   description:
-    'Gemeinsame Familien-Applikation für Termine, Essensplanung (Thermomix & Gemini KI), Einkaufsliste und Haushaltsbedarf.',
+    'Gemeinsame Familien-Applikation für Termine, Einkaufsliste, Haushaltsbedarf, ToDos und Freizeitplanung.',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#74956C',
+  themeColor: '#5C5A52',
   width: 'device-width',
   initialScale: 1,
 };
@@ -27,7 +27,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="de-CH" className="h-full antialiased font-sans" suppressHydrationWarning>
-      <body className="min-h-full flex flex-col bg-[#F4F7F5] text-[#1E293B]" suppressHydrationWarning>
+      <body className="min-h-full flex flex-col bg-[#F3F2EF] text-[#242320]" suppressHydrationWarning>
         <FamilyProvider>
           <AppShell>{children}</AppShell>
         </FamilyProvider>

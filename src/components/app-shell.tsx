@@ -368,7 +368,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setIsKioskMode(!isKioskMode)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition-all ${
+              className={`hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition-all ${
                 isKioskMode
                   ? isDark
                     ? 'bg-[#C4B9A5] border-[#C4B9A5] text-[#151412] shadow-xs'

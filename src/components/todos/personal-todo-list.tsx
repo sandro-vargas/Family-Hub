@@ -212,7 +212,7 @@ export function PersonalTodoList({
                         type="button"
                         disabled={idx === 0}
                         onClick={() => handleMove(todo.id, -1)}
-                        className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-25 rounded-lg sm:hidden"
+                        className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-25 rounded-lg"
                         title="Nach oben"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
@@ -221,7 +221,7 @@ export function PersonalTodoList({
                         type="button"
                         disabled={idx === personalTodos.length - 1}
                         onClick={() => handleMove(todo.id, 1)}
-                        className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-25 rounded-lg sm:hidden"
+                        className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-25 rounded-lg"
                         title="Nach unten"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
